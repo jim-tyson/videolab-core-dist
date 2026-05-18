@@ -1,0 +1,3 @@
+# Prevent Jekyll from processing the docs/ site on GitHub Pages.
+# This keeps files/folders starting with underscores (e.g. _next-style
+# Vite chunks) accessible.
