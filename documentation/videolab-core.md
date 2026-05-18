@@ -1,6 +1,6 @@
-# @videolab/core — Complete Library Documentation
+# @videolab/core - Complete Library Documentation
 
-`@videolab/core` is a pure, UI-agnostic browser video processing pipeline built on WebCodecs. It provides demuxers, muxers, codec services, a frame pipeline, an audio pipeline, an export orchestrator, and a project data model (`VideolabComposer`) — all without taking any dependency on a UI framework.
+`@videolab/core` is a pure, UI-agnostic browser video processing pipeline built on WebCodecs. It provides demuxers, muxers, codec services, a frame pipeline, an audio pipeline, an export orchestrator, and a project data model (`VideolabComposer`) - all without taking any dependency on a UI framework.
 
 - **Package:** `@videolab/core`
 - **Version:** 0.9.0
@@ -16,7 +16,7 @@
 2. [Installation & browser requirements](#installation--browser-requirements)
 3. [High-level architecture](#high-level-architecture)
 4. [Host configuration (`configure()`)](#host-configuration-configure)
-5. [The `VideolabComposer` class — full API reference](#the-videolabcomposer-class--full-api-reference)
+5. [The `VideolabComposer` class: full API reference](#the-videolabcomposer-class-full-api-reference)
 6. [Core types reference](#core-types-reference)
 7. [Demuxers](#demuxers)
 8. [Muxers](#muxers)
@@ -141,7 +141,7 @@ host application
 └────────────────────────────────────────────────────────────┘
 ```
 
-The library is pure code — no global state beyond the host config supplied via `configure()`. There is no DOM beyond `<canvas>` / `<video>` APIs already required by WebCodecs, and no React/UI framework coupling.
+The library is pure code - no global state beyond the host config supplied via `configure()`. There is no DOM beyond `<canvas>` / `<video>` APIs already required by WebCodecs, and no React/UI framework coupling.
 
 ---
 
@@ -234,12 +234,12 @@ These are primarily used internally but exposed for advanced hosts.
 
 ---
 
-## The `VideolabComposer` class — full API reference
+## The `VideolabComposer` class: full API reference
 
 `VideolabComposer` is the primary access point and library-owned data model for a video project. It owns:
 
-- a list of **file assets** (`AnyFileAsset[]`) — pure metadata + an optional runtime `File`
-- a list of **media items** (`MediaItem[]`) — the timeline (videos, audio tracks, image overlays, titles)
+- a list of **file assets** (`AnyFileAsset[]`) - pure metadata + an optional runtime `File`
+- a list of **media items** (`MediaItem[]`) - the timeline (videos, audio tracks, image overlays, titles)
 - a **mutation event channel** for hosts to react to changes
 - **serialization** (`toJSON()` / `fromJSON()`) for `.videolab` project files
 - **export builders** that translate the model into the inputs expected by `VideoExporter`
@@ -288,12 +288,12 @@ Listener errors are caught and logged to `console.error`; one bad listener never
 
 | Method | Returns |
 | --- | --- |
-| `getAllAssets()` | `AnyFileAsset[]` — shallow copy of all stored assets |
+| `getAllAssets()` | `AnyFileAsset[]` - shallow copy of all stored assets |
 | `getAsset(guid)` | `AnyFileAsset \| undefined` |
 | `getAssetForMediaItem(item)` | `AnyFileAsset \| undefined` (`undefined` for title items) |
 | `getVideoAsset(guid)` | `VideoFileAsset \| undefined` (only when asset is a video) |
-| `getFileForMediaItem(itemGuid)` | `File \| undefined` — runtime `File` on the backing asset |
-| `getVideoDetails(assetGuid)` | `VideoDetails \| undefined` — back-compat translation from `VideoFileAsset` |
+| `getFileForMediaItem(itemGuid)` | `File \| undefined` - runtime `File` on the backing asset |
+| `getVideoDetails(assetGuid)` | `VideoDetails \| undefined` - back-compat translation from `VideoFileAsset` |
 
 ### Asset mutations
 
@@ -308,17 +308,17 @@ Listener errors are caught and logged to `console.error`; one bad listener never
 
 | Method | Returns |
 | --- | --- |
-| `getAll()` | `MediaItem[]` — shallow copy of every top-level item |
+| `getAll()` | `MediaItem[]` - shallow copy of every top-level item |
 | `getVideoMedia()` | `VideoMediaItem[]` |
-| `getAudioItems()` | `AudioMediaItem[]` (standalone audio only — excludes video-attached audio children) |
+| `getAudioItems()` | `AudioMediaItem[]` (standalone audio only - excludes video-attached audio children) |
 | `getImageItems()` | `ImageMediaItem[]` |
 | `getTitleItems()` | `TitleMediaItem[]` |
 | `findByGuid(guid)` | `MediaItem \| undefined` (top-level only) |
 | `findByGuidDeep(guid)` | `MediaItem \| VideoChildItem \| undefined` (also searches nested children) |
-| `findByGroupId(groupId)` | `VideoMediaItem[]` — videos sharing a group ID |
+| `findByGroupId(groupId)` | `VideoMediaItem[]` - videos sharing a group ID |
 | `findByFileName(fileName)` | First non-title item backed by an asset with `fileName` |
 | `filterMedia(pred)` / `someMedia(pred)` / `countMedia(pred)` / `forEachMedia(cb)` | Standard array-style helpers over top-level media |
-| `mediaCount` (getter) | `number` — top-level item count |
+| `mediaCount` (getter) | `number` - top-level item count |
 | `getMediaItemFileName(item)` | Display name: asset filename, or `titleConfig.text` for titles |
 
 ### Media mutations (top-level)
@@ -386,7 +386,7 @@ composer.addAudioMedia(
 
 #### `addTitleMedia(fileName, startTime, duration, titleConfig) → string`
 
-Adds a `TitleMediaItem`. Backed by no asset — title text/styling lives in `titleConfig`. Z-index is auto-computed against videos and titles.
+Adds a `TitleMediaItem`. Backed by no asset - title text/styling lives in `titleConfig`. Z-index is auto-computed against videos and titles.
 
 ```ts
 composer.addTitleMedia('Opening title', 0, 4000, {
@@ -474,7 +474,7 @@ const fromFile = await VideolabComposer.fromProjectFile(file); // .videolab JSON
 ```
 
 - `toJSON()` strips runtime-only fields (`demuxer`, `file`, `cachedAllVideoFrames`), converts `Uint8Array` codec data to base64 (`*64` fields), and removes audio children from video items (hosts re-extract on load).
-- `fromJSON()` re-hydrates base64 fields back into `Uint8Array`. `File` objects are **not** restored — hosts must re-attach them separately (e.g. via `updateAsset`).
+- `fromJSON()` re-hydrates base64 fields back into `Uint8Array`. `File` objects are **not** restored - hosts must re-attach them separately (e.g. via `updateAsset`).
 - `fromProjectFile(file)` is a convenience wrapper that reads a `.videolab` JSON file from disk.
 
 After `fromJSON()` (or `fromProjectFile()`), the composer emits a `project-loaded` event.
@@ -596,7 +596,7 @@ interface FileAsset {
   type: FileAssetType;
   mimeType: string;
   size: AssetSize;
-  file?: File;                        // runtime only — not serialized
+  file?: File;                        // runtime only - not serialized
   prompt?: string;
 }
 
@@ -888,12 +888,12 @@ import {
 } from '@videolab/core';
 ```
 
-- **`CodecService`** — runtime decoder/encoder probe and capability detection.
-- **`getWebCodecsCodec(codecId)`** — normalize container codec IDs into WebCodecs strings.
-- **`getEncoderCodec(target)`** — pick an encoder string for the desired output.
-- **`checkTranscodingSupport(...)`** — verify the browser can transcode a given pair of codecs.
-- **`H264_CODEC_FALLBACKS`** — ordered list of H.264 codec strings to try in sequence.
-- **`isH264Codec(s)` / `isH265Codec(s)`** — simple guards on codec ID strings.
+- **`CodecService`** - runtime decoder/encoder probe and capability detection.
+- **`getWebCodecsCodec(codecId)`** - normalize container codec IDs into WebCodecs strings.
+- **`getEncoderCodec(target)`** - pick an encoder string for the desired output.
+- **`checkTranscodingSupport(...)`** - verify the browser can transcode a given pair of codecs.
+- **`H264_CODEC_FALLBACKS`** - ordered list of H.264 codec strings to try in sequence.
+- **`isH264Codec(s)` / `isH265Codec(s)`** - simple guards on codec ID strings.
 
 Public type:
 
@@ -939,13 +939,13 @@ import {
 
 Key responsibilities:
 
-- **`FrameDecoder` / `FrameDecoderManager`** — wrap `VideoDecoder`, handle seeking, batched GOP decode for H.264, frame-by-frame for VP8/VP9.
-- **`FrameEncoder`** — wraps `VideoEncoder` and applies keyframe policy.
-- **`FrameCompositor`** family — canvas-based 2D blending of overlays (images, titles, frames).
-- **`FrameCompositionService`** — keyframe / boundary detection for transitions between composite and non-composite regions.
-- **`FrameProcessor`** — orchestrates decode → composite → encode for one shared encoder instance per export.
-- **`drawWatermark` / `resetWatermarkCache`** — bottom-right watermark renderer. Uses `AssetResolver.resolveWatermarkImage()`.
-- **`decodeGifFrames` / `resolveGifFrameIndex`** — animated GIF support for overlays.
+- **`FrameDecoder` / `FrameDecoderManager`** - wrap `VideoDecoder`, handle seeking, batched GOP decode for H.264, frame-by-frame for VP8/VP9.
+- **`FrameEncoder`** - wraps `VideoEncoder` and applies keyframe policy.
+- **`FrameCompositor`** family - canvas-based 2D blending of overlays (images, titles, frames).
+- **`FrameCompositionService`** - keyframe / boundary detection for transitions between composite and non-composite regions.
+- **`FrameProcessor`** - orchestrates decode → composite → encode for one shared encoder instance per export.
+- **`drawWatermark` / `resetWatermarkCache`** - bottom-right watermark renderer. Uses `AssetResolver.resolveWatermarkImage()`.
+- **`decodeGifFrames` / `resolveGifFrameIndex`** - animated GIF support for overlays.
 
 ### Watermark options
 
@@ -983,11 +983,11 @@ import type {
 } from '@videolab/core';
 ```
 
-- **`AudioDecoderService` / `AudioEncoderService`** — WebCodecs `AudioDecoder`/`AudioEncoder` wrappers.
-- **`AudioMixer`** — multi-track summation with per-track volume, z-index, and time positioning.
-- **`AudioProcessor`** — top-level pipeline: decode source audio, load extra audio files, mix, encode. Auto-detects a "passthrough" fast path when source audio passes through unchanged.
-- **`AudioExtractionService`** — extract a video's audio track into a `Blob` (e.g. for previewing or for hosts that want to persist `.wav` alongside `.videolab` projects).
-- **`MP3Parser`** — pure-JS MP3 frame parser. Useful for measuring duration without decoding.
+- **`AudioDecoderService` / `AudioEncoderService`** - WebCodecs `AudioDecoder`/`AudioEncoder` wrappers.
+- **`AudioMixer`** - multi-track summation with per-track volume, z-index, and time positioning.
+- **`AudioProcessor`** - top-level pipeline: decode source audio, load extra audio files, mix, encode. Auto-detects a "passthrough" fast path when source audio passes through unchanged.
+- **`AudioExtractionService`** - extract a video's audio track into a `Blob` (e.g. for previewing or for hosts that want to persist `.wav` alongside `.videolab` projects).
+- **`MP3Parser`** - pure-JS MP3 frame parser. Useful for measuring duration without decoding.
 
 ```ts
 interface RawAudioBuffers {
@@ -1057,7 +1057,7 @@ interface VideoExportOptions {
 }
 ```
 
-`VideoSegmentInfo` is a slight superset of `VideoExportSegment` — the composer's `buildVideoSegmentsForExport()` output is structurally compatible.
+`VideoSegmentInfo` is a slight superset of `VideoExportSegment` - the composer's `buildVideoSegmentsForExport()` output is structurally compatible.
 
 The exporter:
 
@@ -1088,10 +1088,10 @@ Rules of thumb:
 
 ### Other export helpers
 
-- **`VideoTranscoder`** — standalone codec → codec transcoding for a single file (no compositing).
-- **`VideoAnalyzer`** — keyframe map and `snapToKeyframes()` utilities.
-- **`TitleCardRenderer`** — renders animated title cards onto a canvas frame-by-frame; used by both the exporter and any host that wants preview thumbnails.
-- **`estimateProcessingTime`** — rough wall-clock estimate for a planned export (best-effort, intended for UI).
+- **`VideoTranscoder`** - standalone codec → codec transcoding for a single file (no compositing).
+- **`VideoAnalyzer`** - keyframe map and `snapToKeyframes()` utilities.
+- **`TitleCardRenderer`** - renders animated title cards onto a canvas frame-by-frame; used by both the exporter and any host that wants preview thumbnails.
+- **`estimateProcessingTime`** - rough wall-clock estimate for a planned export (best-effort, intended for UI).
 
 ---
 
@@ -1119,14 +1119,14 @@ import {
 } from '@videolab/core';
 ```
 
-- **`buildResolutionPresets()`** — common export resolutions (`540p`, `720p`, `1080p`, source).
-- **`calculate*` (transition timing)** — pure-function geometry helpers for wipe / explode / implode animations.
-- **`getMorphClipPath` / `applyMorphClipToCanvas`** — SVG clip-path generation for `MorphShape` overlays.
-- **`generateGuid()`** — RFC4122-ish v4 GUID string.
-- **`uint8ArrayToBase64` / `base64ToUint8Array`** — codec data round-tripping (used by `toJSON()`).
-- **`buildVideoFilterCss(filters?)`** — convert a `VideoFilterType[]` into a single CSS `filter:` string.
-- **`parseTintFilter` / `parseBlurFilter`** — destructure `'TintRed-60'` / `'Blur-12'` strings.
-- **`getAudioDuration` / `getAudioAmplitude` / `getAudioMetadata` / `getVideoAudioAmplitude`** — host helpers for displaying audio waveforms / lengths.
+- **`buildResolutionPresets()`** - common export resolutions (`540p`, `720p`, `1080p`, source).
+- **`calculate*` (transition timing)** - pure-function geometry helpers for wipe / explode / implode animations.
+- **`getMorphClipPath` / `applyMorphClipToCanvas`** - SVG clip-path generation for `MorphShape` overlays.
+- **`generateGuid()`** - RFC4122-ish v4 GUID string.
+- **`uint8ArrayToBase64` / `base64ToUint8Array`** - codec data round-tripping (used by `toJSON()`).
+- **`buildVideoFilterCss(filters?)`** - convert a `VideoFilterType[]` into a single CSS `filter:` string.
+- **`parseTintFilter` / `parseBlurFilter`** - destructure `'TintRed-60'` / `'Blur-12'` strings.
+- **`getAudioDuration` / `getAudioAmplitude` / `getAudioMetadata` / `getVideoAudioAmplitude`** - host helpers for displaying audio waveforms / lengths.
 
 ---
 
@@ -1216,7 +1216,7 @@ Each scenario follows the same shape:
 2. On export: build a `VideolabComposer`, populate the timeline, call the shared `runExport`, download the resulting blob.
 3. Status bar + collapsible debug log via the components in [sample/src/components/](../sample/src/components/).
 
-### Shared helpers — [sample/src/util.ts](../sample/src/util.ts)
+### Shared helpers - [sample/src/util.ts](../sample/src/util.ts)
 
 ```ts
 loadVideoMetadata(file: File): Promise<VideoDetails>
