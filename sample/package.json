@@ -1,0 +1,19 @@
+{
+  "name": "videolab-core-sample",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sample app demonstrating @videolab/core integration in pure TypeScript.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@videolab/core": "file:.."
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "vite": "^5.4.0"
+  }
+}
