@@ -2843,6 +2843,17 @@ declare class AudioProcessor {
 interface AudioExtractionOptions {
     demuxer: IVideoDemuxer;
     videoFileName: string;
+    /**
+     * Optional trim window. When set, only the audio samples in
+     * [trimStartMs, trimStartMs + durationMs) are decoded and written to the
+     * output WAV. This skips both the full-file `decodeAudioData` call and the
+     * memory-budget guard, which lets long sources (e.g. a 22-minute video
+     * trimmed to 1 minute) extract successfully where the full-file path would
+     * OOM or be rejected. Requires the demuxer to support ranged
+     * `getAudioFrames({ startTimestamp, endTimestamp })` (true for MP4).
+     */
+    trimStartMs?: number;
+    durationMs?: number;
 }
 interface ExtractedAudio {
     file: File;
@@ -2858,6 +2869,18 @@ declare class AudioExtractionService {
      * extract audio from video file and return as WAV file
      */
     static extractAudioAsWAV(options: AudioExtractionOptions): Promise<ExtractedAudio>;
+    /**
+     * Ranged audio extraction via WebCodecs. Decodes only the
+     * [trimStartMs, trimStartMs + durationMs) window from the source instead of
+     * the entire file.
+     */
+    private static extractAudioRanged;
+    /**
+     * Extract AudioSpecificConfig from an MP4 esds box payload. Mirrors the
+     * logic in AudioProcessor.extractAudioSpecificConfig; duplicated here so
+     * extraction doesn't pull in the full processor.
+     */
+    private static extractAudioSpecificConfig;
     /**
      * create WAV file blob from raw PCM audio buffers
      */
