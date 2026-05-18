@@ -14,6 +14,7 @@ import {
   MP4Muxer,
   WebMMuxer,
   VideoExporter,
+  AudioExtractionService,
   detectOutputFormat,
 } from '@videolab/core';
 import type {
@@ -65,6 +66,13 @@ export async function runExport(
   composer: VideolabComposer,
   onProgress?: (p: ExportProgress) => void
 ): Promise<Blob> {
+  // For every video segment that doesn't already have an attached audio
+  // child, extract the source audio as WAV and attach it. videolab-core
+  // doesn't extract video audio itself: hosts are expected to do this, and
+  // `buildAudioTracksForExport()` only emits a track for video audio when an
+  // `AudioChildItem` is present on the parent video.
+  await attachVideoAudioForAll(composer);
+
   const videoSegments = composer.buildVideoSegmentsForExport();
   const audioTracks = composer.buildAudioTracksForExport();
   const mediaItems = composer.getAll();
@@ -124,6 +132,57 @@ export async function runExport(
   });
 
   return exporter.export();
+}
+
+/**
+ * For every video media item that doesn't yet have an attached audio child,
+ * extract its source audio to WAV and attach it via `attachVideoAudio`. This
+ * is needed because `VideolabComposer.buildAudioTracksForExport()` only emits
+ * a video-audio track when the host has attached one.
+ *
+ * Failures are non-fatal: a video that has no audio track (or whose audio
+ * cannot be decoded) simply exports without audio.
+ */
+async function attachVideoAudioForAll(composer: VideolabComposer): Promise<void> {
+  for (const videoItem of composer.getVideoMedia()) {
+    if (videoItem.items?.some((i) => i.type === 'audio')) {
+      continue;
+    }
+    const asset = composer.getAsset(videoItem.fileAssetGuid);
+    if (!asset?.file) {
+      continue;
+    }
+    try {
+      const demuxer = demuxerFor(asset.file);
+      const details = await demuxer.getDetails();
+      if (!details.audioCodec) {
+        continue; // no audio track in this video
+      }
+      const extracted = await AudioExtractionService.extractAudioAsWAV({
+        demuxer,
+        videoFileName: asset.fileName,
+      });
+      composer.attachVideoAudio(videoItem.guid, {
+        guid: crypto.randomUUID(),
+        type: 'audio',
+        fileName: extracted.file.name,
+        fileSize: extracted.file.size,
+        startTimeMs: videoItem.startTimeMs,
+        durationMs: Math.min(extracted.duration, videoItem.durationMs),
+        trimStartMs: videoItem.trimStartMs ?? 0,
+        maxDurationMs: extracted.duration,
+        volume: videoItem.videoAudioVolume ?? 100,
+        mimeType: 'audio/wav',
+        zIndex: 0,
+        file: extracted.file,
+      });
+    } catch (err) {
+      console.warn(
+        `Could not extract audio from ${asset.fileName}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {
