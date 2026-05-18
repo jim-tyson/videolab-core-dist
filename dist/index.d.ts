@@ -2769,8 +2769,16 @@ declare class AudioProcessor {
      * Load and decode an audio file using WebCodecs AudioDecoder or manual parsing
      * Supports: MP3, M4A, AAC, WAV, Opus
      * Uses MIME type when available, falls back to file extension
+     *
+     * Optional `trimWindow` lets format-specific loaders skip loading/decoding
+     * parts of the file outside the trim region. Currently only WAV honors it
+     * (uncompressed PCM is trivial to byte-range slice); other formats ignore
+     * the hint and load the entire file as before.
      */
-    loadAudioFile(file: File, mimeType?: string): Promise<LoadedAudio>;
+    loadAudioFile(file: File, mimeType?: string, trimWindow?: {
+        trimStartMs: number;
+        durationMs: number;
+    }): Promise<LoadedAudio>;
     /**
      * Load and decode MP3 file using WebCodecs AudioDecoder
      * Feeds entire MP3 file to decoder (let decoder handle frame parsing)
@@ -2787,6 +2795,18 @@ declare class AudioProcessor {
      * Pure PCM extraction from WAV container
      */
     private loadWAVFile;
+    /**
+     * Ranged WAV loader: parses just the WAV header from the start of the file,
+     * then reads only the byte range that covers
+     * `[trimStartMs, trimStartMs + durationMs]` of the audio data chunk.
+     *
+     * The returned pseudo-AudioData carries `__sourceStartOffsetMs` so the mixer
+     * can subtract it from `segment.trimStartMs` when computing the offset into
+     * the buffer (the buffer now starts at the trim point, not at t=0).
+     *
+     * Falls back to the non-ranged path on any parse problem.
+     */
+    private loadWAVFileRanged;
     /**
      * Load and decode Opus file using WebCodecs AudioDecoder
      * Opus is optimized for voice and music streaming with excellent quality at low bitrates
