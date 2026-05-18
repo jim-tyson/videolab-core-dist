@@ -1,13 +1,9 @@
 # @videolab/core (distribution)
 
 This repository contains the **pre-built distribution** of
-[`@videolab/core`](https://github.com/jim-tyson/videolab-core) — a pure
+[`@videolab/core`](https://github.com/jim-tyson/videolab-core) - a pure
 video processing pipeline for the browser (WebCodecs muxers, demuxers,
 frame compositing, export orchestration).
-
-The source code lives in a private repository. This repository ships only
-the compiled artifacts in `dist/` so that downstream projects can install
-the library without source access.
 
 ## Install
 
