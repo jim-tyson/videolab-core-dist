@@ -76,6 +76,62 @@ interface LibraryLogger {
 }
 
 /**
+ * License token validation.
+ *
+ * Token format: `<payloadB64url>.<signatureB64url>`
+ *   - `payloadB64url` — base64url(JSON.stringify(payload))
+ *   - `signatureB64url` — base64url(ECDSA-P256-SHA256(payloadB64url bytes))
+ *
+ * Payload shape:
+ *   {
+ *     v: 1,
+ *     id: string,             // unique license id (uuid)
+ *     licensee: string,       // human-readable owner
+ *     issued: number,         // epoch ms
+ *     expires?: number,       // epoch ms, optional
+ *     audience?: string[]     // allowed location.hostname values, optional.
+ *                             // exact match, or a leading "*." wildcard that
+ *                             // matches the apex and every subdomain of it.
+ *                             // absent = no origin restriction.
+ *   }
+ *
+ * Verification uses the public key embedded at build time via
+ * `LICENSE_PUBLIC_KEY_SPKI_BASE64`. When that constant is empty, the library
+ * has no way to verify tokens and treats every host as unlicensed.
+ */
+interface LicenseInfo {
+    /** unique license identifier */
+    id: string;
+    /** human-readable licensee name */
+    licensee: string;
+    /** epoch ms the license was issued */
+    issued: number;
+    /** epoch ms the license expires (omitted means perpetual) */
+    expires?: number;
+    /**
+     * Allowed `location.hostname` values, or undefined for no restriction.
+     * Entries may be exact (`app.acme.com`) or use a leading `*.` wildcard
+     * (`*.acme.dev`) that matches the apex `acme.dev` and every subdomain
+     * of it.
+     */
+    audience?: string[];
+}
+interface LicenseStatus {
+    /** true when a valid, non-expired token has been verified */
+    licensed: boolean;
+    /** populated when `licensed === true` */
+    info?: LicenseInfo;
+    /** populated when `licensed === false` and a token was supplied */
+    reason?: string;
+}
+/**
+ * Verify a license token and return its payload on success.
+ * Returns `null` when the token is malformed, the signature is invalid, the
+ * license has expired, or no public key is embedded in the build.
+ */
+declare function validateLicense(token: string): Promise<LicenseStatus>;
+
+/**
  * Configuration the host application provides to the library at startup.
  *
  * All fields are optional. The library degrades gracefully when callbacks
@@ -86,12 +142,24 @@ interface LibraryConfig {
     logger?: LibraryLogger;
     assetResolver?: AssetResolver;
     fontResolver?: FontResolver;
+    /**
+     * Optional license token. When valid, unlocks the library's licensed mode:
+     *   - no text watermark on transcoded exports
+     *   - no 30-second cap on passthrough exports
+     * When omitted or invalid, the library operates in unlicensed mode.
+     */
+    licenseKey?: string;
 }
 /**
  * Register host-supplied callbacks with the library.
  *
  * Call once during host startup, before invoking any library service.
  * May be called again to replace the configuration.
+ *
+ * License validation is asynchronous. The initial call returns synchronously;
+ * use `getLicenseStatus()` to read the current verified status, or `await
+ * awaitLicenseReady()` to wait for verification to complete (the export
+ * pipeline does this internally).
  */
 declare function configure(config: LibraryConfig): void;
 /**
@@ -108,6 +176,16 @@ declare function getFontResolver(): FontResolver;
  * Return the current host logger (or undefined if none configured).
  */
 declare function getLogger(): LibraryLogger | undefined;
+/**
+ * Return the current license status. Initially reports unlicensed; updates
+ * once async verification finishes.
+ */
+declare function getLicenseStatus(): LicenseStatus;
+/**
+ * Resolve once license verification (kicked off by the most recent
+ * `configure()` call) has completed.
+ */
+declare function awaitLicenseReady(): Promise<LicenseStatus>;
 
 /**
  * Video codec identification
@@ -1524,7 +1602,7 @@ interface CompositedImage extends TiledImage {
  * @param filterCss - Optional CSS filter string to apply to the source frame (e.g. 'grayscale(100%)')
  * @returns A new ImageBitmap with composited images
  */
-declare function compositeImagesOnFrame(sourceFrame: VideoFrame | ImageBitmap, images: CompositedImage[], videoWidth: number, videoHeight: number, filterCss?: string, frameTimestampMs?: number, totalDurationMs?: number, watermarkEnabled?: boolean, videoRevealScale?: number): Promise<ImageBitmap>;
+declare function compositeImagesOnFrame(sourceFrame: VideoFrame | ImageBitmap, images: CompositedImage[], videoWidth: number, videoHeight: number, filterCss?: string, frameTimestampMs?: number, totalDurationMs?: number, watermarkEnabled?: boolean, videoRevealScale?: number, unlicensedWatermark?: boolean): Promise<ImageBitmap>;
 /**
  * Creates an ImageBitmap from raw RGBA data
  *
@@ -1957,6 +2035,13 @@ interface FrameProcessingOptions {
     getFileForItem: (item: MediaItem) => File | undefined;
     onProgress?: ProgressCallback$1;
     watermarkEnabled?: boolean;
+    /**
+     * When true, draws a permanent text watermark
+     * ("Created with an unlicensed version of Videolab") across the bottom of
+     * every transcoded frame. Set by the export pipeline when the library is
+     * running without a valid license token.
+     */
+    unlicensedWatermark?: boolean;
 }
 /**
  * Result from processFrames() containing encoded frames and normalization metadata
@@ -2003,6 +2088,7 @@ declare class FrameProcessor {
     private currentFilterCss;
     private totalDurationMs;
     private watermarkEnabled;
+    private unlicensedWatermark;
     private isReversed;
     private reversedBitmaps;
     abortSignal: AbortSignal | null;
@@ -3021,6 +3107,23 @@ declare class MP3Parser {
  * - Codec-agnostic architecture (mix H.264 + VP9 + AV1 sources)
  */
 
+/** Maximum output duration allowed for passthrough exports in unlicensed mode (ms). */
+declare const UNLICENSED_PASSTHROUGH_LIMIT_MS = 30000;
+/**
+ * Error thrown when an export is blocked by an unlicensed-mode restriction.
+ * Hosts can catch this to surface a "license required" message in their UI.
+ */
+declare class UnlicensedExportError extends Error {
+    readonly restriction: 'passthrough-duration-limit';
+    readonly details?: {
+        limitMs: number;
+        actualMs: number;
+    } | undefined;
+    constructor(message: string, restriction: 'passthrough-duration-limit', details?: {
+        limitMs: number;
+        actualMs: number;
+    } | undefined);
+}
 interface VideoSegmentInfo {
     videoGuid: string;
     startTimeMs: number;
@@ -3854,4 +3957,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getEncoderCodec, getFontResolver, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, uint8ArrayToBase64, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, UNLICENSED_PASSTHROUGH_LIMIT_MS, UnlicensedExportError, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
