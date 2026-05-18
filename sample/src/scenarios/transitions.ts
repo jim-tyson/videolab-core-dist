@@ -6,7 +6,7 @@
  * WipeUpOut, …) at the tail. The transition duration is fixed at 1 second.
  */
 
-import { Composition } from '@videolab/core';
+import { VideolabComposer } from '@videolab/core';
 import type { TransitionType, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
@@ -109,9 +109,9 @@ export function renderTransitionsScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
-      const composition = new Composition('Transitions sample');
+      const composer = new VideolabComposer('Transitions sample');
 
-      composition.addVideoMedia(
+      composer.addVideoMedia(
         file.name,
         file.size,
         0,
@@ -127,18 +127,18 @@ export function renderTransitionsScenario(host: HTMLElement): void {
       const startKind = startSelect.value as TransitionType | '';
       const endKind = endSelect.value as TransitionType | '';
       if (startKind) {
-        composition.addTransition(startKind, 0, TRANSITION_DURATION_MS);
+        composer.addTransition(startKind, 0, TRANSITION_DURATION_MS);
       }
       if (endKind) {
-        composition.addTransition(endKind, 0, TRANSITION_DURATION_MS);
+        composer.addTransition(endKind, 0, TRANSITION_DURATION_MS);
       }
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composition, (p) =>
+      const blob = await runExport(composer, (p) =>
         statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
-      const fileName = outputFileNameFor(composition, 'transitions');
+      const fileName = outputFileNameFor(composer, 'transitions');
       downloadBlob(blob, fileName);
       statusBar.setStatus(`Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`);
     } catch (err) {

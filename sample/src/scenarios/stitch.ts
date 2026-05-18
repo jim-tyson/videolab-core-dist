@@ -2,7 +2,7 @@
  * Scenario 4 — Video stitching.
  */
 
-import { Composition } from '@videolab/core';
+import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
@@ -86,13 +86,13 @@ export function renderStitchScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
-      const composition = new Composition('Stitch sample');
+      const composer = new VideolabComposer('Stitch sample');
 
       let cursor = 0;
       for (const slot of slots) {
         const file = slot.file!;
         const details = slot.details!;
-        composition.addVideoMedia(
+        composer.addVideoMedia(
           file.name,
           file.size,
           cursor,
@@ -105,11 +105,11 @@ export function renderStitchScenario(host: HTMLElement): void {
       }
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composition, (p) =>
+      const blob = await runExport(composer, (p) =>
         statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
-      const fileName = outputFileNameFor(composition, 'stitched');
+      const fileName = outputFileNameFor(composer, 'stitched');
       downloadBlob(blob, fileName);
       statusBar.setStatus(`Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`);
     } catch (err) {

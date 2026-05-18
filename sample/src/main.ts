@@ -7,7 +7,8 @@
 
 import { configure } from '@videolab/core';
 import { renderTrimScenario } from './scenarios/trim';
-import { renderOverlayScenario } from './scenarios/overlay';
+import { renderOverlayScenario } from './scenarios/imageOverlay';
+import { renderVideoOverlayScenario } from './scenarios/videoOverlay';
 import { renderAudioScenario } from './scenarios/audio';
 import { renderStitchScenario } from './scenarios/stitch';
 import { renderTransitionsScenario } from './scenarios/transitions';
@@ -31,6 +32,7 @@ type Scenario = {
 const scenarios: Scenario[] = [
   { id: 'trim', label: 'Tip and tail', render: renderTrimScenario },
   { id: 'overlay', label: 'Image overlay', render: renderOverlayScenario },
+  { id: 'video-overlay', label: 'Video overlay', render: renderVideoOverlayScenario },
   { id: 'audio', label: 'Custom audio', render: renderAudioScenario },
   { id: 'transitions', label: 'Transitions', render: renderTransitionsScenario },
   { id: 'titles', label: 'Titles', render: renderTitlesScenario },

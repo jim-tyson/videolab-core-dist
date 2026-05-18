@@ -2,7 +2,7 @@
  * Scenario 2 — Image overlay.
  */
 
-import { Composition } from '@videolab/core';
+import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
@@ -92,9 +92,9 @@ export function renderOverlayScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
-      const composition = new Composition('Overlay sample');
+      const composer = new VideolabComposer('Overlay sample');
 
-      composition.addVideoMedia(
+      composer.addVideoMedia(
         videoFile.name,
         videoFile.size,
         0,
@@ -106,7 +106,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
 
       const halfway = Math.floor(videoDetails.duration / 2);
       const overlayDurationMs = videoDetails.duration - halfway;
-      composition.addImageMedia(
+      composer.addImageMedia(
         imageFile.name,
         imageFile.size,
         imageFile,
@@ -121,11 +121,11 @@ export function renderOverlayScenario(host: HTMLElement): void {
       );
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composition, (p) =>
+      const blob = await runExport(composer, (p) =>
         statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
-      const fileName = outputFileNameFor(composition, 'overlay');
+      const fileName = outputFileNameFor(composer, 'overlay');
       downloadBlob(blob, fileName);
       statusBar.setStatus(`Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`);
     } catch (err) {

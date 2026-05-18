@@ -7,7 +7,7 @@
  * playback.
  */
 
-import { Composition } from '@videolab/core';
+import { VideolabComposer } from '@videolab/core';
 import type { TitleAnimationType, TitleConfig, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
@@ -102,11 +102,11 @@ export function renderTitlesScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
-      const composition = new Composition('Titles sample');
+      const composer = new VideolabComposer('Titles sample');
 
       // Add the video FIRST so the title's auto-computed z-index lands
       // above it (computeAutoZIndex returns max(peers.zIndex)+1 on overlap).
-      composition.addVideoMedia(
+      composer.addVideoMedia(
         file.name,
         file.size,
         0,
@@ -133,14 +133,14 @@ export function renderTitlesScenario(host: HTMLElement): void {
       };
 
       const titleDurationMs = Math.floor(details.duration / 2);
-      composition.addTitleMedia('Title card', 0, titleDurationMs, titleConfig);
+      composer.addTitleMedia('Title card', 0, titleDurationMs, titleConfig);
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composition, (p) =>
+      const blob = await runExport(composer, (p) =>
         statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
-      const fileName = outputFileNameFor(composition, 'titles');
+      const fileName = outputFileNameFor(composer, 'titles');
       downloadBlob(blob, fileName);
       statusBar.setStatus(`Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`);
     } catch (err) {

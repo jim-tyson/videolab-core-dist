@@ -18,14 +18,16 @@ npm install github:jim-tyson/videolab-core-dist
 Pin to a tag for stability:
 
 ```json
-"@videolab/core": "github:jim-tyson/videolab-core-dist#v0.2.1"
+"@videolab/core": "github:jim-tyson/videolab-core-dist#v0.9.0"
 ```
 
 ## Usage
 
 ```ts
-import { Composition, VideoExporter, MP4Muxer, configure } from "@videolab/core";
+import { VideolabComposer, VideoExporter, MP4Muxer, configure } from "@videolab/core";
 ```
+
+Full API reference: [documentation/videolab-core.md](./documentation/videolab-core.md).
 
 See the [live sample app](https://jim-tyson.github.io/videolab-core-dist/)
 for end-to-end integration examples (trim, overlay, audio replace,

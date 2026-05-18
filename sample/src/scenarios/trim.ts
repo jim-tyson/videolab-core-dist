@@ -2,7 +2,7 @@
  * Scenario 1 — Tip & Tail trim and export.
  */
 
-import { Composition } from '@videolab/core';
+import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
@@ -122,9 +122,9 @@ export function renderTrimScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
-      const composition = new Composition('Trim sample');
+      const composer = new VideolabComposer('Trim sample');
       const durationMs = endMs - startMs;
-      const guid = composition.addVideoMedia(
+      const guid = composer.addVideoMedia(
         file.name,
         file.size,
         0,
@@ -133,17 +133,17 @@ export function renderTrimScenario(host: HTMLElement): void {
         file,
         file.type || 'video/mp4'
       );
-      composition.updateMedia(guid, {
+      composer.updateMedia(guid, {
         trimStartMs: startMs,
         durationMs,
       });
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composition, (p) =>
+      const blob = await runExport(composer, (p) =>
         statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
-      const fileName = outputFileNameFor(composition, 'trimmed');
+      const fileName = outputFileNameFor(composer, 'trimmed');
       downloadBlob(blob, fileName);
       statusBar.setStatus(`Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`);
     } catch (err) {

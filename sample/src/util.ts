@@ -3,14 +3,14 @@
  *
  * - `loadVideoMetadata`: open a video File with the appropriate demuxer and
  *   return its `VideoDetails`.
- * - `runExport`: build the export inputs from a Composition, pick a muxer,
+ * - `runExport`: build the export inputs from a VideolabComposer, pick a muxer,
  *   run VideoExporter, and return the resulting Blob.
  * - `downloadBlob`: trigger a browser download for an exported video.
  * - `formatMs`: pretty-print milliseconds as `mm:ss`.
  */
 
 import {
-  Composition,
+  VideolabComposer,
   MP4Muxer,
   WebMMuxer,
   VideoExporter,
@@ -62,21 +62,21 @@ export interface ExportProgress {
 }
 
 export async function runExport(
-  composition: Composition,
+  composer: VideolabComposer,
   onProgress?: (p: ExportProgress) => void
 ): Promise<Blob> {
-  const videoSegments = composition.buildVideoSegmentsForExport();
-  const audioTracks = composition.buildAudioTracksForExport();
-  const mediaItems = composition.getAll();
+  const videoSegments = composer.buildVideoSegmentsForExport();
+  const audioTracks = composer.buildAudioTracksForExport();
+  const mediaItems = composer.getAll();
 
   if (videoSegments.length === 0) {
     throw new Error('No video segments to export.');
   }
 
   // Use the first video's resolution as the export resolution.
-  const firstVideoItem = composition.getVideoMedia()[0];
-  const firstAsset = composition.getAsset(firstVideoItem.fileAssetGuid)!;
-  const firstDetails = composition.getVideoDetails(firstAsset.guid)!;
+  const firstVideoItem = composer.getVideoMedia()[0];
+  const firstAsset = composer.getAsset(firstVideoItem.fileAssetGuid)!;
+  const firstDetails = composer.getVideoDetails(firstAsset.guid)!;
   const width = firstDetails.videoWidth ?? 1280;
   const height = firstDetails.videoHeight ?? 720;
 
@@ -110,7 +110,7 @@ export async function runExport(
     audioTracks,
     mediaItems: mediaItems as MediaItem[],
     getFileForItem: (item: MediaItem) =>
-      composition.getFileForMediaItem(item.guid),
+      composer.getFileForMediaItem(item.guid),
     width,
     height,
     outputCodec: outputFormat.targetCodec,
@@ -147,11 +147,11 @@ export function formatMs(ms: number): string {
 }
 
 export function outputFileNameFor(
-  composition: Composition,
+  composer: VideolabComposer,
   hint: string
 ): string {
-  const videoSegments = composition.buildVideoSegmentsForExport();
-  const outputFormat = detectOutputFormat(videoSegments, composition.getAll());
+  const videoSegments = composer.buildVideoSegmentsForExport();
+  const outputFormat = detectOutputFormat(videoSegments, composer.getAll());
   const ext = outputFormat.containerFormat === 'webm' ? 'webm' : 'mp4';
   return `${hint}.${ext}`;
 }

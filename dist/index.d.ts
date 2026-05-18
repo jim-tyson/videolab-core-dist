@@ -3401,32 +3401,32 @@ interface VideoProcessingInfo {
 declare function estimateProcessingTime(info: VideoProcessingInfo): number;
 
 /**
- * Public types describing the data model wrapped by `Composition`.
+ * Public types describing the data model wrapped by `VideolabComposer`.
  *
- * `Composition` is the library-owned counterpart to the host application's
+ * `VideolabComposer` is the library-owned counterpart to the host application's
  * `ProjectService`: it carries the project's pure data (assets + media items)
  * along with a small change-event channel so a host can react to mutations
  * without coupling the library to React or any UI framework.
  */
 
-/** Kinds of mutations a `Composition` emits to subscribers. */
-type CompositionEventKind = 'media-added' | 'media-updated' | 'media-removed' | 'project-loaded';
+/** Kinds of mutations a `VideolabComposer` emits to subscribers. */
+type VideolabComposerEventKind = 'media-added' | 'media-updated' | 'media-removed' | 'project-loaded';
 /**
- * Event emitted by `Composition` after every mutation. Hosts that need richer
- * event payloads (e.g. undo metadata) should wrap `Composition` and translate
- * these into their own event types.
+ * Event emitted by `VideolabComposer` after every mutation. Hosts that need
+ * richer event payloads (e.g. undo metadata) should wrap `VideolabComposer`
+ * and translate these into their own event types.
  */
-interface CompositionEvent {
-    kind: CompositionEventKind;
+interface VideolabComposerEvent {
+    kind: VideolabComposerEventKind;
     /** GUID of the affected media item, when applicable. */
     guid?: string;
     /** Display name (asset filename or title text), when applicable. */
     fileName?: string;
 }
-/** Listener signature for `Composition.subscribe()`. */
-type CompositionListener = (event: CompositionEvent) => void;
+/** Listener signature for `VideolabComposer.subscribe()`. */
+type VideolabComposerListener = (event: VideolabComposerEvent) => void;
 /**
- * One entry returned from `Composition.buildVideoSegmentsForExport()`.
+ * One entry returned from `VideolabComposer.buildVideoSegmentsForExport()`.
  * `videoSource` is an empty File when `isTitle` is true.
  */
 interface VideoExportSegment {
@@ -3447,7 +3447,7 @@ interface VideoExportSegment {
     isTitle?: boolean;
     titleConfig?: TitleConfig;
 }
-/** One entry returned from `Composition.buildAudioTracksForExport()`. */
+/** One entry returned from `VideolabComposer.buildAudioTracksForExport()`. */
 interface AudioExportTrack {
     id: string;
     fileName: string;
@@ -3466,13 +3466,13 @@ interface AudioExportTrack {
 }
 
 /**
- * `Composition` — the library-owned data model for a video project.
+ * `VideolabComposer` — the library-owned data model for a video project.
  *
  * Pure data only: file assets + media items, plus the queries / mutations /
  * serialization that operate on them. No DOM, no React, no file system, no
  * audio extraction, no telemetry.
  *
- * Host applications wrap `Composition` in their own service to layer on
+ * Host applications wrap `VideolabComposer` in their own service to layer on
  * concerns like undo/redo, selection, file-system persistence, and audio
  * extraction. Hosts react to model mutations via `subscribe()`.
  */
@@ -3481,14 +3481,14 @@ interface AudioExportTrack {
 declare function videoDetailsToFileAsset(guid: string, fileName: string, fileSize: number, mimeType: string, vd: VideoDetails, file?: File): VideoFileAsset;
 /** Reproduce a `VideoDetails` from a stored `VideoFileAsset` (back-compat). */
 declare function fileAssetToVideoDetails(asset: VideoFileAsset): VideoDetails;
-declare class Composition {
+declare class VideolabComposer {
     projectName: string;
     private assets;
     private media;
     private listeners;
     constructor(projectName?: string);
     /** Subscribe to mutation events. Returns an unsubscribe function. */
-    subscribe(listener: CompositionListener): () => void;
+    subscribe(listener: VideolabComposerListener): () => void;
     private emit;
     /** Shallow copy of all file assets. */
     getAllAssets(): AnyFileAsset[];
@@ -3624,7 +3624,7 @@ declare class Composition {
      */
     toJSON(): ProjectData;
     /**
-     * Rehydrates a `Composition` from previously-serialized `ProjectData`.
+     * Rehydrates a `VideolabComposer` from previously-serialized `ProjectData`.
      * Base64 codec fields are decoded back to `Uint8Array`. Audio children are
      * stripped from video items (hosts re-extract on load). Emits a
      * `project-loaded` event before returning.
@@ -3633,12 +3633,12 @@ declare class Composition {
      * those separately (e.g. from a project folder) and attach them via
      * `updateAsset()` after construction.
      */
-    static fromJSON(data: ProjectData): Composition;
+    static fromJSON(data: ProjectData): VideolabComposer;
     /**
      * Convenience wrapper: parses a `.videolab` JSON file and returns a fresh
-     * `Composition`. Throws on parse failure.
+     * `VideolabComposer`. Throws on parse failure.
      */
-    static fromProjectFile(projectFile: File): Promise<Composition>;
+    static fromProjectFile(projectFile: File): Promise<VideolabComposer>;
 }
 
 /**
@@ -3854,4 +3854,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AssetResolver, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, Composition, type CompositionEvent, type CompositionEventKind, type CompositionListener, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getEncoderCodec, getFontResolver, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, uint8ArrayToBase64, videoDetailsToFileAsset };
+export { type AssetResolver, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getEncoderCodec, getFontResolver, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, uint8ArrayToBase64, videoDetailsToFileAsset };
