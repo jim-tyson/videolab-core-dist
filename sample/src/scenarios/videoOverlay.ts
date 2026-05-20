@@ -26,7 +26,6 @@ const OVERLAY_MARGIN_PX = 20;
 
 export function renderVideoOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Video overlay</h2>
     <p class="desc">
       Overlays the same video on top of itself in the top-left corner with
       a ${OVERLAY_MARGIN_PX}px margin, at ${OVERLAY_SIZE_PCT}% of the base
@@ -80,6 +79,9 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Video overlay sample');
 
       // Base video: full length, starting at time 0.

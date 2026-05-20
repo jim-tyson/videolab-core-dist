@@ -17,7 +17,7 @@ import {
 
 export function renderTrimScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Tip and tail — trim &amp; export</h2>
+
     <p class="desc">
       Trims the head and tail off a single video. Adjust the start and end
       handles, then export.
@@ -123,8 +123,12 @@ export function renderTrimScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Trim sample');
       const durationMs = endMs - startMs;
+      // Add the source video to the timeline for the trimmed length.
       const guid = composer.addVideoMedia(
         file.name,
         file.size,
@@ -134,6 +138,7 @@ export function renderTrimScenario(host: HTMLElement): void {
         file,
         file.type || 'video/mp4'
       );
+      // Apply the trim by cropping the source from startMs.
       composer.updateMedia(guid, {
         trimStartMs: startMs,
         durationMs,

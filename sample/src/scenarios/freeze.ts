@@ -62,7 +62,6 @@ function captureFrame(video: HTMLVideoElement, timeSec: number): Promise<Blob> {
 
 export function renderFreezeScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Freeze frame</h2>
     <p class="desc">
       Captures a single frame at the chosen start time and holds it on
       screen for the chosen duration. The video resumes after the freeze.
@@ -146,6 +145,9 @@ export function renderFreezeScenario(host: HTMLElement): void {
       );
 
       statusBar.setStatus('Building composition…');
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Freeze sample');
 
       // First half of the source video, up to the freeze point.
@@ -159,6 +161,7 @@ export function renderFreezeScenario(host: HTMLElement): void {
           videoFile,
           videoFile.type || 'video/mp4'
         );
+        // Trim the first segment to end exactly at the freeze point.
         composer.updateMedia(firstGuid, {
           trimStartMs: 0,
           durationMs: freezeStartMs,
@@ -210,6 +213,7 @@ export function renderFreezeScenario(host: HTMLElement): void {
           videoFile,
           videoFile.type || 'video/mp4'
         );
+        // Resume the source from the freeze point onward.
         composer.updateMedia(tailGuid, {
           trimStartMs: freezeStartMs,
           durationMs: remainderMs,

@@ -17,7 +17,6 @@ import {
 
 export function renderOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Image overlay</h2>
     <p class="desc">
       Composites an image centered on the video, starting at the halfway
       point and continuing to the end.
@@ -93,8 +92,12 @@ export function renderOverlayScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Overlay sample');
 
+      // Add the source video to the timeline.
       const videoGuid = composer.addVideoMedia(
         videoFile.name,
         videoFile.size,
@@ -114,6 +117,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
 
       const halfway = Math.floor(videoDetails.duration / 2);
       const overlayDurationMs = videoDetails.duration - halfway;
+      // Add the image overlay starting halfway through the video.
       composer.addImageMedia(
         imageFile.name,
         imageFile.size,
