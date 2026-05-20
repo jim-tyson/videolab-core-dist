@@ -12,7 +12,7 @@ import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
-import { attachSourceAudio, downloadBlob, outputFileNameFor, runExport } from '../util';
+import { downloadBlob, outputFileNameFor, runExport } from '../util';
 
 export function renderBleepsScenario(host: HTMLElement): void {
   host.innerHTML = `
@@ -99,13 +99,6 @@ export function renderBleepsScenario(host: HTMLElement): void {
         videoFile,
         videoFile.type || 'video/mp4'
       );
-
-      statusBar.setStatus('Extracting source audio…');
-      await attachSourceAudio(composer, videoGuid, videoFile, {
-        startTimeOnTimelineMs: 0,
-        trimStartMs: 0,
-        durationMs: videoDetails.duration,
-      });
 
       // Bleep startTime is parent-relative; with trimStartMs=0 it equals
       // the wall-clock position on the source video.

@@ -11,7 +11,7 @@ import type { VideoDetails, VideoFilterType } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
-import { attachSourceAudio, downloadBlob, outputFileNameFor, runExport } from '../util';
+import { downloadBlob, outputFileNameFor, runExport } from '../util';
 
 const FILTER_OPTIONS: Array<{ value: VideoFilterType; label: string }> = [
   { value: 'BlackAndWhite', label: 'Black & White' },
@@ -100,13 +100,6 @@ export function renderFiltersScenario(host: HTMLElement): void {
       // Apply the selected visual filter to the video.
       composer.updateMedia(videoGuid, {
         filters: [filterSelect.value as VideoFilterType],
-      });
-
-      statusBar.setStatus('Extracting source audio…');
-      await attachSourceAudio(composer, videoGuid, videoFile, {
-        startTimeOnTimelineMs: 0,
-        trimStartMs: 0,
-        durationMs: videoDetails.duration,
       });
 
       statusBar.setProgress(0, 'Exporting');

@@ -16,7 +16,6 @@ import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createSlider } from '../components/slider';
 import {
-  attachSourceAudio,
   downloadBlob,
   formatMs,
   outputFileNameFor,
@@ -166,12 +165,6 @@ export function renderFreezeScenario(host: HTMLElement): void {
           trimStartMs: 0,
           durationMs: freezeStartMs,
         });
-        statusBar.setStatus('Extracting source audio…');
-        await attachSourceAudio(composer, firstGuid, videoFile, {
-          startTimeOnTimelineMs: 0,
-          trimStartMs: 0,
-          durationMs: freezeStartMs,
-        });
       }
 
       // Freeze frame, held for freezeDurationMs via a title card whose
@@ -215,11 +208,6 @@ export function renderFreezeScenario(host: HTMLElement): void {
         );
         // Resume the source from the freeze point onward.
         composer.updateMedia(tailGuid, {
-          trimStartMs: freezeStartMs,
-          durationMs: remainderMs,
-        });
-        await attachSourceAudio(composer, tailGuid, videoFile, {
-          startTimeOnTimelineMs: freezeStartMs + freezeDurationMs,
           trimStartMs: freezeStartMs,
           durationMs: remainderMs,
         });

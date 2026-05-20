@@ -2660,10 +2660,14 @@ declare class AudioMixer {
 /**
  * Raw decoded audio buffers returned by some `loadAudioFile` paths instead of
  * a WebCodecs `AudioData` (e.g. when decoding via Web Audio API for M4A/AAC,
- * or after manual WAV/Opus parsing). Discriminated by `__isRawBuffers`.
+ * or after manual WAV/Opus parsing). Discriminate at runtime on the shape:
+ * presence of a `channelBuffers` Float32Array[] (a real WebCodecs `AudioData`
+ * has no such field). Avoid relying on the `isRawBuffers` flag alone because
+ * underscore-prefixed property names used to get mangled by minifiers; the
+ * `channelBuffers` field is the safe runtime discriminator.
  */
 interface RawAudioBuffers {
-    __isRawBuffers: true;
+    isRawBuffers: true;
     channelBuffers: Float32Array[];
     sampleRate: number;
     numberOfChannels: number;
@@ -2800,7 +2804,7 @@ declare class AudioProcessor {
      * then reads only the byte range that covers
      * `[trimStartMs, trimStartMs + durationMs]` of the audio data chunk.
      *
-     * The returned pseudo-AudioData carries `__sourceStartOffsetMs` so the mixer
+     * The returned pseudo-AudioData carries `sourceStartOffsetMs` so the mixer
      * can subtract it from `segment.trimStartMs` when computing the offset into
      * the buffer (the buffer now starts at the trim point, not at t=0).
      *
@@ -2843,6 +2847,17 @@ declare class AudioProcessor {
 interface AudioExtractionOptions {
     demuxer: IVideoDemuxer;
     videoFileName: string;
+    /**
+     * Optional trim window. When set, only the audio samples in
+     * [trimStartMs, trimStartMs + durationMs) are decoded and written to the
+     * output WAV. This skips both the full-file `decodeAudioData` call and the
+     * memory-budget guard, which lets long sources (e.g. a 22-minute video
+     * trimmed to 1 minute) extract successfully where the full-file path would
+     * OOM or be rejected. Requires the demuxer to support ranged
+     * `getAudioFrames({ startTimestamp, endTimestamp })` (true for MP4).
+     */
+    trimStartMs?: number;
+    durationMs?: number;
 }
 interface ExtractedAudio {
     file: File;
@@ -2858,6 +2873,18 @@ declare class AudioExtractionService {
      * extract audio from video file and return as WAV file
      */
     static extractAudioAsWAV(options: AudioExtractionOptions): Promise<ExtractedAudio>;
+    /**
+     * Ranged audio extraction via WebCodecs. Decodes only the
+     * [trimStartMs, trimStartMs + durationMs) window from the source instead of
+     * the entire file.
+     */
+    private static extractAudioRanged;
+    /**
+     * Extract AudioSpecificConfig from an MP4 esds box payload. Mirrors the
+     * logic in AudioProcessor.extractAudioSpecificConfig; duplicated here so
+     * extraction doesn't pull in the full processor.
+     */
+    private static extractAudioSpecificConfig;
     /**
      * create WAV file blob from raw PCM audio buffers
      */

@@ -18,7 +18,6 @@ import {
   detectOutputFormat,
 } from '@videolab/core';
 import type {
-  AudioChildItem,
   IVideoMuxer,
   VideoDetails,
   MediaItem,
@@ -57,87 +56,6 @@ export async function loadVideoMetadata(file: File): Promise<VideoDetails> {
   return demuxer.getDetails();
 }
 
-// Extracted-audio cache. Audio extraction decodes the entire compressed file
-// through Web Audio API to PCM, which is expensive. Memoize per source File so
-// scenarios that reuse the same source (e.g. freeze, stitch) only pay once.
-const extractedAudioCache = new WeakMap<
-  File,
-  Promise<{ file: File; durationMs: number }>
->();
-
-async function extractAudioForFile(
-  file: File
-): Promise<{ file: File; durationMs: number } | null> {
-  let promise = extractedAudioCache.get(file);
-  if (!promise) {
-    promise = (async () => {
-      const demuxer = demuxerFor(file);
-      const details = await demuxer.getDetails();
-      if (!details.audioCodec) {
-        throw new Error('no-audio');
-      }
-      const extracted = await AudioExtractionService.extractAudioAsWAV({
-        demuxer,
-        videoFileName: file.name,
-      });
-      return { file: extracted.file, durationMs: extracted.duration };
-    })();
-    extractedAudioCache.set(file, promise);
-  }
-  try {
-    return await promise;
-  } catch (err) {
-    if ((err as Error).message === 'no-audio') {
-      return null;
-    }
-    throw err;
-  }
-}
-
-/**
- * Attaches the original audio track of a source video to a previously-added
- * video media item as an `AudioChildItem`. The library does not extract
- * audio automatically: hosts must extract it (here via
- * `AudioExtractionService`) and attach it via `attachVideoAudio`. Without
- * this step `buildAudioTracksForExport` produces no tracks for the video
- * and the export has silent audio.
- *
- * `trimStartMs` / `durationMs` should match the corresponding fields on
- * the video media item so the audio aligns with the trimmed video window.
- * Pass `startTimeOnTimelineMs` to position the audio in the same timeline
- * slot as the video. If the source has no audio track this is a no-op.
- */
-export async function attachSourceAudio(
-  composer: VideolabComposer,
-  videoGuid: string,
-  sourceFile: File,
-  options: {
-    startTimeOnTimelineMs: number;
-    trimStartMs: number;
-    durationMs: number;
-  }
-): Promise<void> {
-  const extracted = await extractAudioForFile(sourceFile);
-  if (!extracted) {
-    return;
-  }
-  const audioChild: AudioChildItem = {
-    guid: crypto.randomUUID(),
-    type: 'audio',
-    fileName: extracted.file.name,
-    fileSize: extracted.file.size,
-    startTimeMs: options.startTimeOnTimelineMs,
-    durationMs: options.durationMs,
-    trimStartMs: options.trimStartMs,
-    maxDurationMs: extracted.durationMs,
-    volume: 100,
-    zIndex: 0,
-    mimeType: 'audio/wav',
-    file: extracted.file,
-  };
-  composer.attachVideoAudio(videoGuid, audioChild);
-}
-
 export interface ExportProgress {
   percentage: number;
   currentSegment: number;
@@ -148,6 +66,13 @@ export async function runExport(
   composer: VideolabComposer,
   onProgress?: (p: ExportProgress) => void
 ): Promise<Blob> {
+  // For every video segment that doesn't already have an attached audio
+  // child, extract the source audio as WAV and attach it. videolab-core
+  // doesn't extract video audio itself: hosts are expected to do this, and
+  // `buildAudioTracksForExport()` only emits a track for video audio when an
+  // `AudioChildItem` is present on the parent video.
+  await attachVideoAudioForAll(composer);
+
   const videoSegments = composer.buildVideoSegmentsForExport();
   const audioTracks = composer.buildAudioTracksForExport();
   const mediaItems = composer.getAll();
@@ -207,6 +132,57 @@ export async function runExport(
   });
 
   return exporter.export();
+}
+
+/**
+ * For every video media item that doesn't yet have an attached audio child,
+ * extract its source audio to WAV and attach it via `attachVideoAudio`. This
+ * is needed because `VideolabComposer.buildAudioTracksForExport()` only emits
+ * a video-audio track when the host has attached one.
+ *
+ * Failures are non-fatal: a video that has no audio track (or whose audio
+ * cannot be decoded) simply exports without audio.
+ */
+async function attachVideoAudioForAll(composer: VideolabComposer): Promise<void> {
+  for (const videoItem of composer.getVideoMedia()) {
+    if (videoItem.items?.some((i) => i.type === 'audio')) {
+      continue;
+    }
+    const asset = composer.getAsset(videoItem.fileAssetGuid);
+    if (!asset?.file) {
+      continue;
+    }
+    try {
+      const demuxer = demuxerFor(asset.file);
+      const details = await demuxer.getDetails();
+      if (!details.audioCodec) {
+        continue; // no audio track in this video
+      }
+      const extracted = await AudioExtractionService.extractAudioAsWAV({
+        demuxer,
+        videoFileName: asset.fileName,
+      });
+      composer.attachVideoAudio(videoItem.guid, {
+        guid: crypto.randomUUID(),
+        type: 'audio',
+        fileName: extracted.file.name,
+        fileSize: extracted.file.size,
+        startTimeMs: videoItem.startTimeMs,
+        durationMs: Math.min(extracted.duration, videoItem.durationMs),
+        trimStartMs: videoItem.trimStartMs ?? 0,
+        maxDurationMs: extracted.duration,
+        volume: videoItem.videoAudioVolume ?? 100,
+        mimeType: 'audio/wav',
+        zIndex: 0,
+        file: extracted.file,
+      });
+    } catch (err) {
+      console.warn(
+        `Could not extract audio from ${asset.fileName}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {
