@@ -7,6 +7,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import {
+  attachSourceAudio,
   downloadBlob,
   formatMs,
   loadVideoMetadata,
@@ -94,7 +95,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
     try {
       const composer = new VideolabComposer('Overlay sample');
 
-      composer.addVideoMedia(
+      const videoGuid = composer.addVideoMedia(
         videoFile.name,
         videoFile.size,
         0,
@@ -103,6 +104,13 @@ export function renderOverlayScenario(host: HTMLElement): void {
         videoFile,
         videoFile.type || 'video/mp4'
       );
+
+      statusBar.setStatus('Extracting source audio…');
+      await attachSourceAudio(composer, videoGuid, videoFile, {
+        startTimeOnTimelineMs: 0,
+        trimStartMs: 0,
+        durationMs: videoDetails.duration,
+      });
 
       const halfway = Math.floor(videoDetails.duration / 2);
       const overlayDurationMs = videoDetails.duration - halfway;
