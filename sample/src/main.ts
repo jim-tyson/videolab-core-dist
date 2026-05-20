@@ -13,6 +13,10 @@ import { renderAudioScenario } from './scenarios/audio';
 import { renderStitchScenario } from './scenarios/stitch';
 import { renderTransitionsScenario } from './scenarios/transitions';
 import { renderTitlesScenario } from './scenarios/titles';
+import { renderBleepsScenario } from './scenarios/bleeps';
+import { renderFiltersScenario } from './scenarios/filters';
+import { renderFreezeScenario } from './scenarios/freeze';
+import { renderExtractScenario } from './scenarios/extract';
 
 // configure the library: forward library log + progress events to the console
 configure({
@@ -30,12 +34,16 @@ type Scenario = {
 };
 
 const scenarios: Scenario[] = [
-  { id: 'trim', label: 'Tip and tail', render: renderTrimScenario },
-  { id: 'overlay', label: 'Image overlay', render: renderOverlayScenario },
-  { id: 'video-overlay', label: 'Video overlay', render: renderVideoOverlayScenario },
+  { id: 'bleeps', label: 'Bleeps', render: renderBleepsScenario },
   { id: 'audio', label: 'Custom audio', render: renderAudioScenario },
-  { id: 'transitions', label: 'Transitions', render: renderTransitionsScenario },
+  { id: 'extract', label: 'Extract frames', render: renderExtractScenario },
+  { id: 'filters', label: 'Filters', render: renderFiltersScenario },
+  { id: 'freeze', label: 'Freeze frame', render: renderFreezeScenario },
+  { id: 'overlay', label: 'Image overlay', render: renderOverlayScenario },
+  { id: 'trim', label: 'Tip and tail', render: renderTrimScenario },
   { id: 'titles', label: 'Titles', render: renderTitlesScenario },
+  { id: 'transitions', label: 'Transitions', render: renderTransitionsScenario },
+  { id: 'video-overlay', label: 'Video overlay', render: renderVideoOverlayScenario },
   { id: 'stitch', label: 'Video stitching', render: renderStitchScenario },
 ];
 

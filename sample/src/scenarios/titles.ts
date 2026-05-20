@@ -12,6 +12,7 @@ import type { TitleAnimationType, TitleConfig, VideoDetails } from '@videolab/co
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import {
+  attachSourceAudio,
   downloadBlob,
   formatMs,
   loadVideoMetadata,
@@ -106,7 +107,7 @@ export function renderTitlesScenario(host: HTMLElement): void {
 
       // Add the video FIRST so the title's auto-computed z-index lands
       // above it (computeAutoZIndex returns max(peers.zIndex)+1 on overlap).
-      composer.addVideoMedia(
+      const videoGuid = composer.addVideoMedia(
         file.name,
         file.size,
         0,
@@ -115,6 +116,13 @@ export function renderTitlesScenario(host: HTMLElement): void {
         file,
         file.type || 'video/mp4'
       );
+
+      statusBar.setStatus('Extracting source audio…');
+      await attachSourceAudio(composer, videoGuid, file, {
+        startTimeOnTimelineMs: 0,
+        trimStartMs: 0,
+        durationMs: details.duration,
+      });
 
       const titleConfig: TitleConfig = {
         text: textInput.value || 'Title',
