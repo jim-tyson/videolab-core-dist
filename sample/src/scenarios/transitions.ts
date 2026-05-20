@@ -11,7 +11,6 @@ import type { TransitionType, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import {
-  attachSourceAudio,
   downloadBlob,
   formatMs,
   loadVideoMetadata,
@@ -37,7 +36,9 @@ const END_TRANSITIONS: TransitionType[] = [
   'ImplodeOut',
 ];
 
-const TRANSITION_DURATION_MS = 1000;
+const DEFAULT_TRANSITION_DURATION_MS = 2000;
+const MIN_TRANSITION_DURATION_MS = 250;
+const MAX_TRANSITION_DURATION_MS = 10000;
 
 function buildOptions(values: readonly string[]): string {
   return [
@@ -49,8 +50,9 @@ function buildOptions(values: readonly string[]): string {
 export function renderTransitionsScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
-      Applies optional start and end transitions to a single video. Each
-      transition lasts ${TRANSITION_DURATION_MS / 1000}s.
+      Applies optional start and end transitions to a single video. Use the
+      slider next to each transition to set its duration
+      (${MIN_TRANSITION_DURATION_MS / 1000}s to ${MAX_TRANSITION_DURATION_MS / 1000}s).
     </p>
 
     <div class="field">
@@ -61,12 +63,24 @@ export function renderTransitionsScenario(host: HTMLElement): void {
 
     <div class="field">
       <label for="tr-start">Start transition</label>
-      <select id="tr-start">${buildOptions(START_TRANSITIONS)}</select>
+      <div class="transition-row">
+        <select id="tr-start">${buildOptions(START_TRANSITIONS)}</select>
+        <input type="range" id="tr-start-duration"
+          min="${MIN_TRANSITION_DURATION_MS}" max="${MAX_TRANSITION_DURATION_MS}"
+          step="250" value="${DEFAULT_TRANSITION_DURATION_MS}" />
+        <span class="range-value" id="tr-start-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
+      </div>
     </div>
 
     <div class="field">
       <label for="tr-end">End transition</label>
-      <select id="tr-end">${buildOptions(END_TRANSITIONS)}</select>
+      <div class="transition-row">
+        <select id="tr-end">${buildOptions(END_TRANSITIONS)}</select>
+        <input type="range" id="tr-end-duration"
+          min="${MIN_TRANSITION_DURATION_MS}" max="${MAX_TRANSITION_DURATION_MS}"
+          step="250" value="${DEFAULT_TRANSITION_DURATION_MS}" />
+        <span class="range-value" id="tr-end-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
+      </div>
     </div>
 
     <button class="action" id="tr-export" disabled>Export with transitions</button>
@@ -84,7 +98,27 @@ export function renderTransitionsScenario(host: HTMLElement): void {
   const meta = host.querySelector<HTMLDivElement>('#tr-meta')!;
   const startSelect = host.querySelector<HTMLSelectElement>('#tr-start')!;
   const endSelect = host.querySelector<HTMLSelectElement>('#tr-end')!;
+  const startDuration = host.querySelector<HTMLInputElement>('#tr-start-duration')!;
+  const startDurationValue = host.querySelector<HTMLSpanElement>('#tr-start-duration-value')!;
+  const endDuration = host.querySelector<HTMLInputElement>('#tr-end-duration')!;
+  const endDurationValue = host.querySelector<HTMLSpanElement>('#tr-end-duration-value')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#tr-export')!;
+
+  const formatSeconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
+  const clampDuration = (raw: string): number => {
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_TRANSITION_DURATION_MS;
+    return Math.min(
+      MAX_TRANSITION_DURATION_MS,
+      Math.max(MIN_TRANSITION_DURATION_MS, parsed)
+    );
+  };
+  startDuration.addEventListener('input', () => {
+    startDurationValue.textContent = formatSeconds(clampDuration(startDuration.value));
+  });
+  endDuration.addEventListener('input', () => {
+    endDurationValue.textContent = formatSeconds(clampDuration(endDuration.value));
+  });
 
   fileInput.addEventListener('change', async () => {
     const picked = fileInput.files?.[0];
@@ -115,7 +149,7 @@ export function renderTransitionsScenario(host: HTMLElement): void {
       const composer = new VideolabComposer('Transitions sample');
 
       // Add the source video, full length, to the timeline.
-      const videoGuid = composer.addVideoMedia(
+      composer.addVideoMedia(
         file.name,
         file.size,
         0,
@@ -125,23 +159,16 @@ export function renderTransitionsScenario(host: HTMLElement): void {
         file.type || 'video/mp4'
       );
 
-      statusBar.setStatus('Extracting source audio…');
-      await attachSourceAudio(composer, videoGuid, file, {
-        startTimeOnTimelineMs: 0,
-        trimStartMs: 0,
-        durationMs: details.duration,
-      });
-
       // Attach the chosen transitions. `addTransition` figures out the
       // correct anchor time on the parent video for start vs end kinds, so
       // we can pass time 0 for both and it does the right thing.
       const startKind = startSelect.value as TransitionType | '';
       const endKind = endSelect.value as TransitionType | '';
       if (startKind) {
-        composer.addTransition(startKind, 0, TRANSITION_DURATION_MS);
+        composer.addTransition(startKind, 0, clampDuration(startDuration.value));
       }
       if (endKind) {
-        composer.addTransition(endKind, 0, TRANSITION_DURATION_MS);
+        composer.addTransition(endKind, 0, clampDuration(endDuration.value));
       }
 
       statusBar.setProgress(0, 'Exporting');

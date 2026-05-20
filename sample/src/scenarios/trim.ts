@@ -7,7 +7,6 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import {
-  attachSourceAudio,
   downloadBlob,
   formatMs,
   loadVideoMetadata,
@@ -140,13 +139,6 @@ export function renderTrimScenario(host: HTMLElement): void {
       );
       // Apply the trim by cropping the source from startMs.
       composer.updateMedia(guid, {
-        trimStartMs: startMs,
-        durationMs,
-      });
-
-      statusBar.setStatus('Extracting source audio…');
-      await attachSourceAudio(composer, guid, file, {
-        startTimeOnTimelineMs: 0,
         trimStartMs: startMs,
         durationMs,
       });

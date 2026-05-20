@@ -7,7 +7,6 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import {
-  attachSourceAudio,
   downloadBlob,
   formatMs,
   loadVideoMetadata,
@@ -96,7 +95,7 @@ export function renderStitchScenario(host: HTMLElement): void {
         const file = slot.file!;
         const details = slot.details!;
         // Append this clip to the timeline starting at the cursor.
-        const guid = composer.addVideoMedia(
+        composer.addVideoMedia(
           file.name,
           file.size,
           cursor,
@@ -105,12 +104,6 @@ export function renderStitchScenario(host: HTMLElement): void {
           file,
           file.type || 'video/mp4'
         );
-        statusBar.setStatus(`Extracting audio from ${file.name}…`);
-        await attachSourceAudio(composer, guid, file, {
-          startTimeOnTimelineMs: cursor,
-          trimStartMs: 0,
-          durationMs: details.duration,
-        });
         cursor += details.duration;
       }
 
