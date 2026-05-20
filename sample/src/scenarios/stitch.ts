@@ -22,7 +22,6 @@ interface VideoSlot {
 
 export function renderStitchScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Video stitching</h2>
     <p class="desc">
       Concatenates two videos end-to-end onto a single timeline.
     </p>
@@ -87,12 +86,16 @@ export function renderStitchScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Stitch sample');
 
       let cursor = 0;
       for (const slot of slots) {
         const file = slot.file!;
         const details = slot.details!;
+        // Append this clip to the timeline starting at the cursor.
         const guid = composer.addVideoMedia(
           file.name,
           file.size,

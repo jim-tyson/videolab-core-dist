@@ -33,7 +33,6 @@ async function probeAudioDurationMs(file: File): Promise<number> {
 
 export function renderAudioScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Custom audio</h2>
     <p class="desc">
       Mutes the video's original audio track and replaces it with a
       supplied audio file.
@@ -119,8 +118,12 @@ export function renderAudioScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Custom audio sample');
 
+      // Add the source video to the timeline.
       const videoGuid = composer.addVideoMedia(
         videoFile.name,
         videoFile.size,
@@ -130,9 +133,11 @@ export function renderAudioScenario(host: HTMLElement): void {
         videoFile,
         videoFile.type || 'video/mp4'
       );
+      // Mute the source video's audio so only the custom audio plays.
       composer.updateMedia(videoGuid, { videoAudioVolume: 0 });
 
       const audioDuration = Math.min(audioDurationMs, videoDetails.duration);
+      // Add the user's audio file as a standalone audio track.
       composer.addAudioMedia(
         audioFile.name,
         audioFile.size,

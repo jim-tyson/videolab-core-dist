@@ -1,6 +1,6 @@
 {
   "name": "@videolab/core",
-  "version": "0.10.15",
+  "version": "0.10.16",
   "description": "Pure video processing pipeline: muxers, demuxers, codecs, frames, audio, and export orchestration. UI-agnostic. Pre-built distribution.",
   "type": "module",
   "main": "./dist/index.cjs",

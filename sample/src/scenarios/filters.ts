@@ -34,7 +34,6 @@ const FILTER_OPTIONS: Array<{ value: VideoFilterType; label: string }> = [
 
 export function renderFiltersScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Filters</h2>
     <p class="desc">
       Applies a single video filter to the source and re-exports.
     </p>
@@ -84,7 +83,11 @@ export function renderFiltersScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Filters sample');
+      // Add the source video to the timeline.
       const videoGuid = composer.addVideoMedia(
         videoFile.name,
         videoFile.size,
@@ -94,6 +97,7 @@ export function renderFiltersScenario(host: HTMLElement): void {
         videoFile,
         videoFile.type || 'video/mp4'
       );
+      // Apply the selected visual filter to the video.
       composer.updateMedia(videoGuid, {
         filters: [filterSelect.value as VideoFilterType],
       });

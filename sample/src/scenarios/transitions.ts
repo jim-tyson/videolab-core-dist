@@ -48,7 +48,6 @@ function buildOptions(values: readonly string[]): string {
 
 export function renderTransitionsScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Transitions</h2>
     <p class="desc">
       Applies optional start and end transitions to a single video. Each
       transition lasts ${TRANSITION_DURATION_MS / 1000}s.
@@ -110,8 +109,12 @@ export function renderTransitionsScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Transitions sample');
 
+      // Add the source video, full length, to the timeline.
       const videoGuid = composer.addVideoMedia(
         file.name,
         file.size,

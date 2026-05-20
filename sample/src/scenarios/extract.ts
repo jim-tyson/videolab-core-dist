@@ -75,7 +75,6 @@ function computeFrameCount(
 
 export function renderExtractScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Extract frames</h2>
     <p class="desc">
       Captures still frames between the chosen start and end times at the
       selected frame rate. Each frame is downloaded as an individual PNG.

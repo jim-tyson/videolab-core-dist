@@ -16,7 +16,6 @@ import { attachSourceAudio, downloadBlob, outputFileNameFor, runExport } from '.
 
 export function renderBleepsScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Bleeps</h2>
     <p class="desc">
       Mutes or replaces a window of the video's audio with a censor tone.
       The video plays through unchanged; only the selected range of the
@@ -86,7 +85,11 @@ export function renderBleepsScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Bleeps sample');
+      // Add the source video to the timeline.
       const videoGuid = composer.addVideoMedia(
         videoFile.name,
         videoFile.size,

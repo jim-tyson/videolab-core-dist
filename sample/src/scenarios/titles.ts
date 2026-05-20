@@ -40,7 +40,6 @@ function buildAnimationOptions(): string {
 
 export function renderTitlesScenario(host: HTMLElement): void {
   host.innerHTML = `
-    <h2>Titles</h2>
     <p class="desc">
       Overlays an animated title on top of the video for the first half of
       its duration. The title card has a transparent background so the
@@ -103,6 +102,9 @@ export function renderTitlesScenario(host: HTMLElement): void {
     debugLog.start();
     statusBar.setStatus('Building composition…');
     try {
+      // ============================================================
+      //  This is where the magic begins
+      // ============================================================
       const composer = new VideolabComposer('Titles sample');
 
       // Add the video FIRST so the title's auto-computed z-index lands
@@ -141,6 +143,7 @@ export function renderTitlesScenario(host: HTMLElement): void {
       };
 
       const titleDurationMs = Math.floor(details.duration / 2);
+      // Add the title card over the first half of the video.
       composer.addTitleMedia('Title card', 0, titleDurationMs, titleConfig);
 
       statusBar.setProgress(0, 'Exporting');
