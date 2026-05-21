@@ -6,10 +6,9 @@ import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
-  formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -25,17 +24,8 @@ export function renderStitchScenario(host: HTMLElement): void {
       Concatenates two videos end-to-end onto a single timeline.
     </p>
 
-    <div class="field">
-      <label for="st-video-1">First video</label>
-      <input type="file" id="st-video-1" accept="video/*" />
-      <div class="file-name" id="st-video-1-meta">No file loaded.</div>
-    </div>
-
-    <div class="field">
-      <label for="st-video-2">Second video</label>
-      <input type="file" id="st-video-2" accept="video/*" />
-      <div class="file-name" id="st-video-2-meta">No file loaded.</div>
-    </div>
+    <div id="st-host-1"></div>
+    <div id="st-host-2"></div>
 
     <button class="action" id="st-export" disabled>Export stitched video</button>
   `;
@@ -57,24 +47,17 @@ export function renderStitchScenario(host: HTMLElement): void {
   }
 
   function wireSlot(index: 0 | 1): void {
-    const input = host.querySelector<HTMLInputElement>(`#st-video-${index + 1}`)!;
-    const meta = host.querySelector<HTMLDivElement>(`#st-video-${index + 1}-meta`)!;
-    input.addEventListener('change', async () => {
-      const picked = input.files?.[0];
-      if (!picked) return;
-      slots[index].file = picked;
-      meta.textContent = `Loading ${picked.name}…`;
-      try {
-        slots[index].details = await loadVideoMetadata(picked);
-        const d = slots[index].details!;
-        meta.textContent = `${picked.name} — ${d.videoWidth}×${d.videoHeight}, ${formatMs(d.duration)}`;
-      } catch (err) {
-        meta.textContent = `Failed to read video: ${(err as Error).message}`;
-        slots[index].file = null;
-        slots[index].details = null;
-      }
-      refreshButton();
+    const labels: [string, string] = ['First video', 'Second video'];
+    const picker = createVideoPicker({
+      label: labels[index],
+      idPrefix: `st-${index + 1}`,
+      onChange: (f, d) => {
+        slots[index].file = f;
+        slots[index].details = d;
+        refreshButton();
+      },
     });
+    host.querySelector<HTMLDivElement>(`#st-host-${index + 1}`)!.replaceWith(picker.element);
   }
   wireSlot(0);
   wireSlot(1);

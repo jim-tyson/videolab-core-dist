@@ -11,10 +11,9 @@ import { VideolabComposer } from '@videolab/core';
 import type { TitleAnimationType, TitleConfig, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
-  formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -33,7 +32,8 @@ const TITLE_ANIMATIONS: TitleAnimationType[] = [
 
 function buildAnimationOptions(): string {
   return TITLE_ANIMATIONS.map(
-    (v) => `<option value="${v}">${v}</option>`
+    (v) =>
+      `<option value="${v}"${v === 'perspectiveCrawl' ? ' selected' : ''}>${v}</option>`
   ).join('');
 }
 
@@ -55,11 +55,7 @@ export function renderTitlesScenario(host: HTMLElement): void {
       <select id="ti-animation">${buildAnimationOptions()}</select>
     </div>
 
-    <div class="field">
-      <label for="ti-file">Video file</label>
-      <input type="file" id="ti-file" accept="video/*" />
-      <div class="file-name" id="ti-meta">No file loaded.</div>
-    </div>
+    <div id="ti-picker-host"></div>
 
     <button class="action" id="ti-export" disabled>Export with title</button>
   `;
@@ -74,26 +70,18 @@ export function renderTitlesScenario(host: HTMLElement): void {
 
   const textInput = host.querySelector<HTMLTextAreaElement>('#ti-text')!;
   const animationSelect = host.querySelector<HTMLSelectElement>('#ti-animation')!;
-  const fileInput = host.querySelector<HTMLInputElement>('#ti-file')!;
-  const meta = host.querySelector<HTMLDivElement>('#ti-meta')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ti-export')!;
 
-  fileInput.addEventListener('change', async () => {
-    const picked = fileInput.files?.[0];
-    if (!picked) return;
-    file = picked;
-    meta.textContent = `Loading ${picked.name}…`;
-    try {
-      details = await loadVideoMetadata(picked);
-      meta.textContent = `${picked.name} — ${details.videoWidth}×${details.videoHeight}, ${formatMs(
-        details.duration
-      )}`;
-      exportBtn.disabled = false;
-    } catch (err) {
-      meta.textContent = `Failed to read video: ${(err as Error).message}`;
-      exportBtn.disabled = true;
-    }
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'ti',
+    onChange: (f, d) => {
+      file = f;
+      details = d;
+      exportBtn.disabled = !(f && d);
+    },
   });
+  host.querySelector<HTMLDivElement>('#ti-picker-host')!.replaceWith(picker.element);
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;

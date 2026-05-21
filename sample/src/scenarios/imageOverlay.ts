@@ -6,10 +6,9 @@ import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
-  formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -21,11 +20,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
       point and continuing to the end.
     </p>
 
-    <div class="field">
-      <label for="ov-video">Video file</label>
-      <input type="file" id="ov-video" accept="video/*" />
-      <div class="file-name" id="ov-video-meta">No video loaded.</div>
-    </div>
+    <div id="ov-video-host"></div>
 
     <div class="field">
       <label for="ov-image">Image file</label>
@@ -45,9 +40,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
   let videoDetails: VideoDetails | null = null;
   let imageFile: File | null = null;
 
-  const videoInput = host.querySelector<HTMLInputElement>('#ov-video')!;
   const imageInput = host.querySelector<HTMLInputElement>('#ov-image')!;
-  const videoMeta = host.querySelector<HTMLDivElement>('#ov-video-meta')!;
   const imageMeta = host.querySelector<HTMLDivElement>('#ov-image-meta')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ov-export')!;
 
@@ -55,23 +48,16 @@ export function renderOverlayScenario(host: HTMLElement): void {
     exportBtn.disabled = !(videoFile && videoDetails && imageFile);
   }
 
-  videoInput.addEventListener('change', async () => {
-    const picked = videoInput.files?.[0];
-    if (!picked) return;
-    videoFile = picked;
-    videoMeta.textContent = `Loading ${picked.name}…`;
-    try {
-      videoDetails = await loadVideoMetadata(picked);
-      videoMeta.textContent = `${picked.name} — ${videoDetails.videoWidth}×${videoDetails.videoHeight}, ${formatMs(
-        videoDetails.duration
-      )}`;
-    } catch (err) {
-      videoMeta.textContent = `Failed to read video: ${(err as Error).message}`;
-      videoFile = null;
-      videoDetails = null;
-    }
-    refreshButton();
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'ov',
+    onChange: (f, d) => {
+      videoFile = f;
+      videoDetails = d;
+      refreshButton();
+    },
   });
+  host.querySelector<HTMLDivElement>('#ov-video-host')!.replaceWith(picker.element);
 
   imageInput.addEventListener('change', () => {
     const picked = imageInput.files?.[0];

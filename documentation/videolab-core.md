@@ -1,5 +1,3 @@
-# @videolab/core - Complete Library Documentation
-
 `@videolab/core` is a pure, UI-agnostic browser video processing pipeline built on WebCodecs. It provides demuxers, muxers, codec services, a frame pipeline, an audio pipeline, an export orchestrator, and a project data model (`VideolabComposer`) - all without taking any dependency on a UI framework.
 
 - **Package:** `@videolab/core`

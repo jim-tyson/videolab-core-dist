@@ -6,10 +6,10 @@ import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
   formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -38,11 +38,7 @@ export function renderAudioScenario(host: HTMLElement): void {
       supplied audio file.
     </p>
 
-    <div class="field">
-      <label for="aud-video">Video file</label>
-      <input type="file" id="aud-video" accept="video/*" />
-      <div class="file-name" id="aud-video-meta">No video loaded.</div>
-    </div>
+    <div id="aud-video-host"></div>
 
     <div class="field">
       <label for="aud-audio">Audio file</label>
@@ -63,9 +59,7 @@ export function renderAudioScenario(host: HTMLElement): void {
   let audioFile: File | null = null;
   let audioDurationMs = 0;
 
-  const videoInput = host.querySelector<HTMLInputElement>('#aud-video')!;
   const audioInput = host.querySelector<HTMLInputElement>('#aud-audio')!;
-  const videoMeta = host.querySelector<HTMLDivElement>('#aud-video-meta')!;
   const audioMeta = host.querySelector<HTMLDivElement>('#aud-audio-meta')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#aud-export')!;
 
@@ -73,23 +67,16 @@ export function renderAudioScenario(host: HTMLElement): void {
     exportBtn.disabled = !(videoFile && videoDetails && audioFile);
   }
 
-  videoInput.addEventListener('change', async () => {
-    const picked = videoInput.files?.[0];
-    if (!picked) return;
-    videoFile = picked;
-    videoMeta.textContent = `Loading ${picked.name}…`;
-    try {
-      videoDetails = await loadVideoMetadata(picked);
-      videoMeta.textContent = `${picked.name} — ${videoDetails.videoWidth}×${videoDetails.videoHeight}, ${formatMs(
-        videoDetails.duration
-      )}`;
-    } catch (err) {
-      videoMeta.textContent = `Failed to read video: ${(err as Error).message}`;
-      videoFile = null;
-      videoDetails = null;
-    }
-    refreshButton();
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'aud',
+    onChange: (f, d) => {
+      videoFile = f;
+      videoDetails = d;
+      refreshButton();
+    },
   });
+  host.querySelector<HTMLDivElement>('#aud-video-host')!.replaceWith(picker.element);
 
   audioInput.addEventListener('change', async () => {
     const picked = audioInput.files?.[0];

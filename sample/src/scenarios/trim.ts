@@ -6,10 +6,10 @@ import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
   formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -22,11 +22,7 @@ export function renderTrimScenario(host: HTMLElement): void {
       handles, then export.
     </p>
 
-    <div class="field">
-      <label for="trim-file">Video file</label>
-      <input type="file" id="trim-file" accept="video/*" />
-      <div class="file-name" id="trim-meta">No file loaded.</div>
-    </div>
+    <div id="trim-picker-host"></div>
 
     <div class="field" id="trim-controls" style="display: none;">
       <label>Start</label>
@@ -54,8 +50,6 @@ export function renderTrimScenario(host: HTMLElement): void {
   let startMs = 0;
   let endMs = 0;
 
-  const fileInput = host.querySelector<HTMLInputElement>('#trim-file')!;
-  const meta = host.querySelector<HTMLDivElement>('#trim-meta')!;
   const controls = host.querySelector<HTMLDivElement>('#trim-controls')!;
   const startInput = host.querySelector<HTMLInputElement>('#trim-start')!;
   const endInput = host.querySelector<HTMLInputElement>('#trim-end')!;
@@ -78,25 +72,23 @@ export function renderTrimScenario(host: HTMLElement): void {
     endVal.textContent = formatMs(endMs);
   }
 
-  fileInput.addEventListener('change', async () => {
-    const picked = fileInput.files?.[0];
-    if (!picked) return;
-    file = picked;
-    meta.textContent = `Loading ${picked.name}…`;
-    try {
-      details = await loadVideoMetadata(picked);
-      meta.textContent = `${picked.name} — ${details.videoWidth}×${details.videoHeight}, ${formatMs(
-        details.duration
-      )}`;
-      syncSlidersFromDuration(details.duration);
-      controls.style.display = 'flex';
-      exportBtn.disabled = false;
-    } catch (err) {
-      meta.textContent = `Failed to read video: ${(err as Error).message}`;
-      controls.style.display = 'none';
-      exportBtn.disabled = true;
-    }
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'trim',
+    onChange: (f, d) => {
+      file = f;
+      details = d;
+      if (f && d) {
+        syncSlidersFromDuration(d.duration);
+        controls.style.display = 'flex';
+        exportBtn.disabled = false;
+      } else {
+        controls.style.display = 'none';
+        exportBtn.disabled = true;
+      }
+    },
   });
+  host.querySelector<HTMLDivElement>('#trim-picker-host')!.replaceWith(picker.element);
 
   startInput.addEventListener('input', () => {
     startMs = Number(startInput.value);
