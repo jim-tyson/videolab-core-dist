@@ -32,14 +32,13 @@
 
 ## Quick start
 
+
 ```ts
 import {
   configure,
   VideolabComposer,
-  VideoExporter,
-  MP4Muxer,
   MP4Demuxer,
-  detectOutputFormat,
+  runExport,
 } from '@videolab/core';
 
 // 1. Configure the library (logger, asset resolver, font resolver are all optional)
@@ -58,32 +57,13 @@ const details = await demuxer.getDetails();
 const composer = new VideolabComposer('Hello world');
 composer.addVideoMedia(file.name, file.size, 0, details.duration, details, file, file.type);
 
-// 4. Pull export inputs out of the composer
-const videoSegments = composer.buildVideoSegmentsForExport();
-const audioTracks = composer.buildAudioTracksForExport();
-const mediaItems = composer.getAll();
-
-// 5. Pick an output container and run the exporter
-const { containerFormat, targetCodec } = detectOutputFormat(videoSegments, mediaItems);
-const muxer = new MP4Muxer({
-  width: details.videoWidth!,
-  height: details.videoHeight!,
-  duration: details.duration,
-  videoCodec: targetCodec,
+// 4. Export. `runExport` returns the resulting Blob plus the chosen container.
+const { blob, fileExtension } = await runExport(composer, {
+  onProgress: (info) => console.log(`progress ${info.percentage}%`),
 });
-
-const exporter = new VideoExporter(muxer, {
-  videoSegments,
-  audioTracks,
-  mediaItems,
-  getFileForItem: (item) => composer.getFileForMediaItem(item.guid),
-  width: details.videoWidth!,
-  height: details.videoHeight!,
-  outputCodec: targetCodec,
-});
-
-const blob = await exporter.export(); // → MP4/WebM Blob
 ```
+
+Need more control (custom muxer, custom resolution logic, alternate audio extraction strategy)? See [Export pipeline](#export-pipeline) for the low-level building blocks `runExport` is composed of: `AudioExtractionService.attachSourceAudioForAll`, `composer.buildVideoSegmentsForExport()`, `composer.buildAudioTracksForExport()`, `detectOutputFormat`, `MP4Muxer` / `WebMMuxer`, and `VideoExporter`.
 
 ---
 
@@ -402,7 +382,7 @@ composer.addTitleMedia('Opening title', 0, 4000, {
 
 #### `attachVideoAudio(videoGuid, audio) → string | null`
 
-Attaches a pre-built `AudioChildItem` (e.g. host-extracted audio) to a video. The library does **not** perform audio extraction itself. Returns `null` when the parent is missing or already has audio attached.
+Attaches a pre-built `AudioChildItem` (e.g. host-extracted audio) to a video. The composer itself does not perform audio extraction: hosts either build the `AudioChildItem` themselves, or call `AudioExtractionService.attachSourceAudioForAll(composer)` (see [Audio pipeline](#audio-pipeline)) to attach source audio for every video in one step. Returns `null` when the parent is missing or already has audio attached.
 
 ### Child-item mutations (videos & audio)
 
@@ -462,6 +442,8 @@ Includes:
 
 - Each video's attached `AudioChildItem`, capped to the parent's duration, with the parent's `speed` and `isReversed`, and any sibling bleeps attached.
 - Each standalone `AudioMediaItem`.
+
+Video items with no attached `AudioChildItem` contribute no audio. Call `AudioExtractionService.attachSourceAudioForAll(composer)` before this method to auto-attach each video's source audio (see [Audio pipeline](#audio-pipeline)).
 
 ### Serialization
 
@@ -984,7 +966,7 @@ import type {
 - **`AudioDecoderService` / `AudioEncoderService`** - WebCodecs `AudioDecoder`/`AudioEncoder` wrappers.
 - **`AudioMixer`** - multi-track summation with per-track volume, z-index, and time positioning.
 - **`AudioProcessor`** - top-level pipeline: decode source audio, load extra audio files, mix, encode. Auto-detects a "passthrough" fast path when source audio passes through unchanged.
-- **`AudioExtractionService`** - extract a video's audio track into a `Blob` (e.g. for previewing or for hosts that want to persist `.wav` alongside `.videolab` projects).
+- **`AudioExtractionService`** - extract a video's audio track into a `Blob` (e.g. for previewing or for hosts that want to persist `.wav` alongside `.videolab` projects). Also exposes `attachSourceAudioForAll(composer)`: for every video media item with no attached `AudioChildItem`, extract the source audio to WAV and attach it via `composer.attachVideoAudio()`. Idempotent (videos that already have audio attached are skipped), and non-fatal on failure (videos that cannot be decoded simply export without audio). Called automatically by the high-level [`runExport`](#runexportcomposer-options--promiserunexportresult) facade; hosts only need to call it directly when bypassing `runExport` (for example, before `composer.buildAudioTracksForExport()` in a custom pipeline).
 - **`MP3Parser`** - pure-JS MP3 frame parser. Useful for measuring duration without decoding.
 
 ```ts
@@ -1003,10 +985,15 @@ type LoadedAudio = AudioData | RawAudioBuffers;
 
 ## Export pipeline
 
-The high-level export entry point.
+The library offers two layers:
+
+- **High-level facade `runExport(composer, options?)`** - the recommended entry point. Handles audio attach + segment build + container choice + muxer construction + exporter wiring in one call. Used by every sample scenario.
+- **Low-level `VideoExporter`** - drop down to this when you need a custom muxer, custom progress aggregation, or a non-`VideolabComposer` data source.
 
 ```ts
 import {
+  runExport,
+  outputExtensionFor,
   VideoExporter,
   VideoTranscoder,
   VideoAnalyzer,
@@ -1016,11 +1003,63 @@ import {
 } from '@videolab/core';
 
 import type {
+  RunExportOptions,
+  RunExportProgress,
+  RunExportResult,
   VideoExportOptions,
   VideoSegmentInfo,
   OutputFormatDecision,
 } from '@videolab/core';
 ```
+
+### `runExport(composer, options?) → Promise<RunExportResult>`
+
+Source: [src/export/runExport.ts](../src/export/runExport.ts).
+
+```ts
+interface RunExportOptions {
+  width?: number;                          // defaults to first video's width (fallback 1280)
+  height?: number;                         // defaults to first video's height (fallback 720)
+  watermarkEnabled?: boolean;              // requires AssetResolver.resolveWatermarkImage
+  abortSignal?: AbortSignal;
+  onProgress?: (info: RunExportProgress) => void;
+  /**
+   * When true (default), calls `AudioExtractionService.attachSourceAudioForAll(composer)`
+   * before building tracks so each video's source audio is included in the export.
+   * Set to false if the host has already attached audio or wants silent output.
+   */
+  attachSourceAudio?: boolean;
+}
+
+interface RunExportProgress {
+  percentage: number;
+  currentSegment: number;
+  totalSegments: number;
+  frameProcessed: number;
+  totalFrames: number;
+}
+
+interface RunExportResult {
+  blob: Blob;
+  containerFormat: 'mp4' | 'webm';
+  fileExtension: 'mp4' | 'webm';
+}
+```
+
+Internally `runExport` does, in order:
+
+1. `await AudioExtractionService.attachSourceAudioForAll(composer)` (unless `attachSourceAudio: false`).
+2. `composer.buildVideoSegmentsForExport()` and `composer.buildAudioTracksForExport()`.
+3. Picks `width` / `height` from `options`, or falls back to the first video item's resolution.
+4. `detectOutputFormat(videoSegments, mediaItems)` for the container + target codec.
+5. Constructs the matching `MP4Muxer` or `WebMMuxer`.
+6. Constructs a `VideoExporter`, wires `getFileForItem` to `composer.getFileForMediaItem`, runs `export()`, and returns the resulting blob.
+
+Throws when the composer has no exportable video segments.
+
+### `outputExtensionFor(composer) → 'mp4' | 'webm'`
+
+Returns the file extension `runExport` will produce for this composer, without running the export. Useful for naming the file ahead of time.
 
 ### `VideoExporter`
 
@@ -1187,7 +1226,7 @@ const loaded2 = VideolabComposer.fromJSON(data2);
   ```ts
   composer.updateAsset(assetGuid, { file: openedFile });
   ```
-- Audio children on video items are stripped on save. The host should re-extract audio after re-attaching files (e.g. with `AudioExtractionService`).
+- Audio children on video items are stripped on save. After re-attaching `File`s on load, the host should re-extract audio: the simplest path is `await AudioExtractionService.attachSourceAudioForAll(composer)`.
 - Codec-private bytes (`codecPrivate`, `codecState`, etc.) are stored as base64 in `*64` fields and re-hydrated on load.
 
 ---
@@ -1224,13 +1263,27 @@ downloadBlob(blob: Blob, fileName: string): void
 formatMs(ms: number): string
 ```
 
-`runExport`:
+The sample's `runExport` is a thin wrapper around the library's `runExport` facade. It only exists to narrow the returned shape to a `Blob` and to project the rich progress info down to `(percentage, currentSegment, totalSegments)` for the sample's status bar:
 
-1. Calls `composer.buildVideoSegmentsForExport()` and `buildAudioTracksForExport()`.
-2. Uses the first video's resolution as the export resolution.
-3. Calls `detectOutputFormat()` to pick MP4 vs WebM and a codec.
-4. Constructs the matching muxer.
-5. Constructs a `VideoExporter`, wires `getFileForItem` to `composer.getFileForMediaItem`, and returns the resulting blob.
+```ts
+import { runExport as libRunExport } from '@videolab/core';
+
+export async function runExport(composer, onProgress?) {
+  const { blob } = await libRunExport(composer, {
+    onProgress: onProgress
+      ? (info) =>
+          onProgress({
+            percentage: info.percentage,
+            currentSegment: info.currentSegment,
+            totalSegments: info.totalSegments,
+          })
+      : undefined,
+  });
+  return blob;
+}
+```
+
+`outputFileNameFor` uses `outputExtensionFor(composer)` to append the correct `.mp4` / `.webm` extension.
 
 ### Library configuration
 
@@ -1298,7 +1351,7 @@ For reference, here is everything exported from the package (mirrors [src/index.
 ```
 configure
 getAssetResolver, getFontResolver, getLogger
-WebMDemuxer, MP4Demuxer, MKVDemuxer, MOVDemuxer
+WebMDemuxer, MP4Demuxer, MKVDemuxer, MOVDemuxer, getDemuxerForFile
 WebMMuxer, MP4Muxer
 CodecService, getWebCodecsCodec, getEncoderCodec, checkTranscodingSupport,
   H264_CODEC_FALLBACKS, isH264Codec, isH265Codec
@@ -1313,7 +1366,8 @@ FrameDecoder, FrameDecoderManager, FrameEncoder, FrameProcessor,
 AudioDecoderService, AudioEncoderService, AudioMixer, AudioProcessor,
   AudioExtractionService, convertToAudioBuffer, MP3Parser
 VideoExporter, VideoTranscoder, VideoAnalyzer, TitleCardRenderer,
-  detectOutputFormat, estimateProcessingTime
+  detectOutputFormat, estimateProcessingTime,
+  runExport, outputExtensionFor
 VideolabComposer, videoDetailsToFileAsset, fileAssetToVideoDetails
 buildResolutionPresets,
   calculateTransitionProgress, calculateWipeCoverage,
@@ -1362,6 +1416,7 @@ LoadedAudio, RawAudioBuffers, AudioExtractionOptions, ExtractedAudio,
 MP3Frame, MP3Info,
 
 VideoExportOptions, VideoSegmentInfo, OutputFormatDecision,
+RunExportOptions, RunExportProgress, RunExportResult,
 
 VideolabComposerEvent, VideolabComposerEventKind, VideolabComposerListener,
 VideoExportSegment, AudioExportTrack

@@ -584,6 +584,12 @@ declare class MOVDemuxer extends MP4Demuxer {
 }
 
 /**
+ * creates the appropriate demuxer instance for a video file based on its MIME type and file extension
+ * supports: MP4, MOV, WebM, MKV formats
+ */
+declare function getDemuxerForFile(file: File): IVideoDemuxer;
+
+/**
  * Tiled image overlay data for compositing onto video frames
  *
  * Represents a static image overlay that should be composited onto video frames
@@ -2840,6 +2846,247 @@ declare class AudioProcessor {
 }
 
 /**
+ * Public types describing the data model wrapped by `VideolabComposer`.
+ *
+ * `VideolabComposer` is the library-owned counterpart to the host application's
+ * `ProjectService`: it carries the project's pure data (assets + media items)
+ * along with a small change-event channel so a host can react to mutations
+ * without coupling the library to React or any UI framework.
+ */
+
+/** Kinds of mutations a `VideolabComposer` emits to subscribers. */
+type VideolabComposerEventKind = 'media-added' | 'media-updated' | 'media-removed' | 'project-loaded';
+/**
+ * Event emitted by `VideolabComposer` after every mutation. Hosts that need
+ * richer event payloads (e.g. undo metadata) should wrap `VideolabComposer`
+ * and translate these into their own event types.
+ */
+interface VideolabComposerEvent {
+    kind: VideolabComposerEventKind;
+    /** GUID of the affected media item, when applicable. */
+    guid?: string;
+    /** Display name (asset filename or title text), when applicable. */
+    fileName?: string;
+}
+/** Listener signature for `VideolabComposer.subscribe()`. */
+type VideolabComposerListener = (event: VideolabComposerEvent) => void;
+/**
+ * One entry returned from `VideolabComposer.buildVideoSegmentsForExport()`.
+ * `videoSource` is an empty File when `isTitle` is true.
+ */
+interface VideoExportSegment {
+    videoGuid: string;
+    startTimeMs: number;
+    trimStartMs: number;
+    durationMs: number;
+    videoSource: File;
+    zIndex: number;
+    filterCss: string;
+    speed: number;
+    isReversed?: boolean;
+    overlayX?: number;
+    overlayY?: number;
+    overlayWidth?: number;
+    overlayHeight?: number;
+    isOverlayFullscreen?: boolean;
+    isTitle?: boolean;
+    titleConfig?: TitleConfig;
+}
+/** One entry returned from `VideolabComposer.buildAudioTracksForExport()`. */
+interface AudioExportTrack {
+    id: string;
+    fileName: string;
+    startTimeMs: number;
+    durationMs: number;
+    volume: number;
+    zIndex: number;
+    trimStartMs: number;
+    speed: number;
+    isVideoAudio?: boolean;
+    isReversed?: boolean;
+    amplitude?: number;
+    maxDurationMs?: number;
+    audioFile?: File;
+    bleeps?: BleepChildItem[];
+}
+
+/**
+ * `VideolabComposer` — the library-owned data model for a video project.
+ *
+ * Pure data only: file assets + media items, plus the queries / mutations /
+ * serialization that operate on them. No DOM, no React, no file system, no
+ * audio extraction, no telemetry.
+ *
+ * Host applications wrap `VideolabComposer` in their own service to layer on
+ * concerns like undo/redo, selection, file-system persistence, and audio
+ * extraction. Hosts react to model mutations via `subscribe()`.
+ */
+
+/** Build a `VideoFileAsset` from a demuxer-produced `VideoDetails`. */
+declare function videoDetailsToFileAsset(guid: string, fileName: string, fileSize: number, mimeType: string, vd: VideoDetails, file?: File): VideoFileAsset;
+/** Reproduce a `VideoDetails` from a stored `VideoFileAsset` (back-compat). */
+declare function fileAssetToVideoDetails(asset: VideoFileAsset): VideoDetails;
+declare class VideolabComposer {
+    projectName: string;
+    private assets;
+    private media;
+    private listeners;
+    constructor(projectName?: string);
+    /** Subscribe to mutation events. Returns an unsubscribe function. */
+    subscribe(listener: VideolabComposerListener): () => void;
+    private emit;
+    /** Shallow copy of all file assets. */
+    getAllAssets(): AnyFileAsset[];
+    getAsset(guid: string): AnyFileAsset | undefined;
+    /** Returns the asset backing a media item, or undefined for titles. */
+    getAssetForMediaItem(item: MediaItem): AnyFileAsset | undefined;
+    getVideoAsset(guid: string): VideoFileAsset | undefined;
+    /** Returns the runtime `File` for a media item, when one is attached. */
+    getFileForMediaItem(itemGuid: string): File | undefined;
+    /** Back-compat bridge: read `VideoDetails` shape for a stored video asset. */
+    getVideoDetails(assetGuid: string): VideoDetails | undefined;
+    /** Adds a pre-built asset. Generates a GUID if missing. Returns the guid. */
+    addAsset(asset: AnyFileAsset): string;
+    removeAsset(guid: string): void;
+    /** Shallow-merges properties onto a stored asset. */
+    updateAsset(guid: string, updates: Partial<AnyFileAsset>): void;
+    /** Refreshes a video asset's codec/tracks/size from a fresh `VideoDetails`. */
+    updateVideoAssetDetails(assetGuid: string, details: VideoDetails): void;
+    /** Shallow copy of all top-level media items. */
+    getAll(): MediaItem[];
+    getVideoMedia(): VideoMediaItem[];
+    /** Returns standalone audio items (excluding video-audio children). */
+    getAudioItems(): AudioMediaItem[];
+    getImageItems(): ImageMediaItem[];
+    getTitleItems(): TitleMediaItem[];
+    /** Searches only top-level items. */
+    findByGuid(guid: string): MediaItem | undefined;
+    /** Searches top-level items and nested video child items. */
+    findByGuidDeep(guid: string): MediaItem | VideoChildItem | undefined;
+    findByGroupId(groupId: string): VideoMediaItem[];
+    /**
+     * Finds the first non-title media item whose backing asset has a given
+     * file name.
+     */
+    findByFileName(fileName: string): MediaItem | undefined;
+    filterMedia(predicate: (item: MediaItem) => boolean): MediaItem[];
+    someMedia(predicate: (item: MediaItem) => boolean): boolean;
+    countMedia(predicate: (item: MediaItem) => boolean): number;
+    get mediaCount(): number;
+    forEachMedia(callback: (item: MediaItem) => void): void;
+    /** Resolves the display name (asset filename or title text). */
+    getMediaItemFileName(item: MediaItem): string;
+    /** Shallow-merges properties onto a top-level media item. */
+    updateMedia(guid: string, updates: Partial<MediaItem>): void;
+    /** Updates a top-level item or any nested video child by GUID. */
+    updateMediaDeep(guid: string, updates: Record<string, unknown>): void;
+    /** Push a fully-formed `MediaItem`. Returns its guid. */
+    pushMedia(item: MediaItem): string;
+    removeFromTimeline(guid: string): void;
+    /** Removes all items matching `predicate` and emits an event per item. */
+    removeWhere(predicate: (item: MediaItem) => boolean): void;
+    private computeAutoZIndex;
+    /**
+     * Adds a video file as a new `VideoMediaItem`. Reuses an existing asset when
+     * one already exists with the same `fileName`. Returns the new item's guid.
+     *
+     * Z-index is assigned automatically: 0 when not overlapping any other video,
+     * otherwise one above the highest existing video.
+     */
+    addVideoMedia(fileName: string, fileSize: number, startTime: number, duration: number, details: VideoDetails, file?: File, mimeType?: string): string;
+    addTitleMedia(fileName: string, startTime: number, duration: number, titleConfig: TitleConfig): string;
+    addImageMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, x: number, y: number, width: number, height: number, zIndex: number, mimeType?: string, effectType?: ImageMediaItem['effectType']): string;
+    addAudioMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, maxDurationMs: number, volume: number, zIndex: number, mimeType?: string, amplitude?: number, prompt?: string): string;
+    /**
+     * Attaches a pre-built `AudioChildItem` (e.g. host-extracted video audio) to
+     * a video item. The library does not perform audio extraction itself — hosts
+     * are expected to extract WAV or wire up streaming, then call this method.
+     * Returns the child's guid, or null if the parent video is missing or
+     * already has an attached audio child.
+     */
+    attachVideoAudio(videoGuid: string, audio: AudioChildItem): string | null;
+    /**
+     * Removes a media item by guid. If the guid identifies a nested child item
+     * (transition, frame, bleep) the child is removed from its parent's items
+     * array. When `removeOrphanedAsset` is true and no remaining media item
+     * references the removed item's asset, the asset is also removed.
+     */
+    removeMedia(guid: string, removeOrphanedAsset?: boolean): void;
+    /** Finds the topmost video item that contains the given timeline position. */
+    private findVideoAtTime;
+    /**
+     * Adds a transition to the video at `startTime`. Only one transition of each
+     * type is allowed per video — duplicate adds return null.
+     */
+    addTransition(transitionType: TransitionType, startTime: number, duration: number): string | null;
+    /** Flattens all transitions from videos and titles, tagged with parent guid. */
+    getAllTransitions(): Array<TransitionChildItem & {
+        parentVideoGuid: string;
+    }>;
+    /**
+     * Adds (or replaces) a frame overlay on the video at `startTime`. Only one
+     * frame per video; an existing frame is replaced rather than appended.
+     */
+    addFrame(frameId: string, startTime: number, duration: number): string | null;
+    removeFrame(videoGuid: string): void;
+    /**
+     * Adds a bleep to a video or audio parent. `startTimeMs` is parent-relative.
+     * `durationMs` is clamped to ≥ 50ms.
+     */
+    addBleep(parentGuid: string, bleepKind: BleepKind, startTimeMs: number, durationMs: number, guid?: string): string | null;
+    removeBleep(parentGuid: string, bleepGuid: string): void;
+    /** Clamps `durationMs` to [50, 30000] ms. */
+    updateBleepDuration(parentGuid: string, bleepGuid: string, durationMs: number): void;
+    getBleeps(parentGuid: string): BleepChildItem[];
+    /** Flattens all bleeps from all parents, tagged with parent guid. */
+    getAllBleeps(): Array<BleepChildItem & {
+        parentGuid: string;
+    }>;
+    /** Flattens all frames from all videos, tagged with parent guid. */
+    getAllFrames(): Array<FrameChildItem & {
+        parentVideoGuid: string;
+    }>;
+    /** Removes all media items and assets, emitting per-item removal events. */
+    clear(): void;
+    /**
+     * Builds the array of video segments to feed into the export pipeline.
+     * Includes video items with loaded `File` objects and all title items.
+     * Returned segments are sorted by `startTimeMs` ascending.
+     */
+    buildVideoSegmentsForExport(): VideoExportSegment[];
+    /**
+     * Builds the array of audio tracks to feed into the audio mixer.
+     * Each video's attached audio child is included (duration capped to the
+     * parent video's duration, speed and reverse inherited). Standalone audio
+     * items use their own speed.
+     */
+    buildAudioTracksForExport(): AudioExportTrack[];
+    /**
+     * Returns a JSON-safe snapshot of the composition. `File` objects and
+     * runtime-only fields are excluded; `Uint8Array` codec fields on video
+     * assets are converted to base64. Audio children are stripped from video
+     * items because they are re-extracted by the host on load.
+     */
+    toJSON(): ProjectData;
+    /**
+     * Rehydrates a `VideolabComposer` from previously-serialized `ProjectData`.
+     * Base64 codec fields are decoded back to `Uint8Array`. Audio children are
+     * stripped from video items (hosts re-extract on load). Emits a
+     * `project-loaded` event before returning.
+     *
+     * Note: `File` objects on assets are NOT restored — hosts must resolve
+     * those separately (e.g. from a project folder) and attach them via
+     * `updateAsset()` after construction.
+     */
+    static fromJSON(data: ProjectData): VideolabComposer;
+    /**
+     * Convenience wrapper: parses a `.videolab` JSON file and returns a fresh
+     * `VideolabComposer`. Throws on parse failure.
+     */
+    static fromProjectFile(projectFile: File): Promise<VideolabComposer>;
+}
+
+/**
  * AudioExtractionService - Extracts audio from video files and converts to WAV format
  * Used for "detach audio" feature to create standalone audio files from video audio
  */
@@ -2893,6 +3140,18 @@ declare class AudioExtractionService {
      * write ASCII string to Uint8Array
      */
     private static writeString;
+    /**
+     * For every video item in `composer` that has an audio track in its source
+     * file but no attached `AudioChildItem`, extract the source audio to WAV
+     * and attach it via `composer.attachVideoAudio()`. Idempotent: video items
+     * that already have an attached audio child are skipped.
+     *
+     * Hosts call this once before `composer.buildAudioTracksForExport()` so the
+     * exported file includes each video's source audio. Failures are
+     * non-fatal: a video whose audio cannot be decoded simply exports without
+     * audio. Returns the number of items that had audio attached.
+     */
+    static attachSourceAudioForAll(composer: VideolabComposer): Promise<number>;
 }
 
 /**
@@ -3534,245 +3793,68 @@ interface VideoProcessingInfo {
 declare function estimateProcessingTime(info: VideoProcessingInfo): number;
 
 /**
- * Public types describing the data model wrapped by `VideolabComposer`.
+ * High-level export facade.
  *
- * `VideolabComposer` is the library-owned counterpart to the host application's
- * `ProjectService`: it carries the project's pure data (assets + media items)
- * along with a small change-event channel so a host can react to mutations
- * without coupling the library to React or any UI framework.
+ * Wraps the common flow of:
+ *   1. attaching source video audio (so the export includes audio),
+ *   2. building video segments and audio tracks from a `VideolabComposer`,
+ *   3. choosing MP4 vs WebM and a target codec,
+ *   4. constructing the matching muxer,
+ *   5. running `VideoExporter.export()`.
+ *
+ * Hosts that need more control can still call the underlying pieces directly:
+ * `AudioExtractionService.attachSourceAudioForAll`,
+ * `composer.buildVideoSegmentsForExport()`,
+ * `composer.buildAudioTracksForExport()`,
+ * `detectOutputFormat()`,
+ * `new MP4Muxer | WebMMuxer(...)`,
+ * `new VideoExporter(muxer, options).export()`.
  */
 
-/** Kinds of mutations a `VideolabComposer` emits to subscribers. */
-type VideolabComposerEventKind = 'media-added' | 'media-updated' | 'media-removed' | 'project-loaded';
+interface RunExportProgress {
+    percentage: number;
+    currentSegment: number;
+    totalSegments: number;
+    frameProcessed: number;
+    totalFrames: number;
+}
+interface RunExportOptions {
+    /**
+     * Override the export resolution. When omitted, the first video item's
+     * resolution is used (falling back to 1280x720 when unknown).
+     */
+    width?: number;
+    height?: number;
+    /** Forwarded to `VideoExporter`. Requires a configured `AssetResolver.resolveWatermarkImage`. */
+    watermarkEnabled?: boolean;
+    /** Forwarded to `VideoExporter` for cooperative cancellation. */
+    abortSignal?: AbortSignal;
+    /** Per-frame progress callback. */
+    onProgress?: (info: RunExportProgress) => void;
+    /**
+     * When true (the default), `AudioExtractionService.attachSourceAudioForAll`
+     * is called before building tracks so each video's source audio is included
+     * in the export. Set to false if the host has already attached audio (or
+     * deliberately wants silent output).
+     */
+    attachSourceAudio?: boolean;
+}
+interface RunExportResult {
+    blob: Blob;
+    containerFormat: 'mp4' | 'webm';
+    fileExtension: 'mp4' | 'webm';
+}
 /**
- * Event emitted by `VideolabComposer` after every mutation. Hosts that need
- * richer event payloads (e.g. undo metadata) should wrap `VideolabComposer`
- * and translate these into their own event types.
+ * Run an export end-to-end and return the resulting `Blob` plus the chosen
+ * container format. Throws if the composer has no exportable video segments.
  */
-interface VideolabComposerEvent {
-    kind: VideolabComposerEventKind;
-    /** GUID of the affected media item, when applicable. */
-    guid?: string;
-    /** Display name (asset filename or title text), when applicable. */
-    fileName?: string;
-}
-/** Listener signature for `VideolabComposer.subscribe()`. */
-type VideolabComposerListener = (event: VideolabComposerEvent) => void;
+declare function runExport(composer: VideolabComposer, options?: RunExportOptions): Promise<RunExportResult>;
 /**
- * One entry returned from `VideolabComposer.buildVideoSegmentsForExport()`.
- * `videoSource` is an empty File when `isTitle` is true.
+ * Convenience: pick the right file extension (`'mp4'` or `'webm'`) for the
+ * given composer using the same `detectOutputFormat` rules that `runExport`
+ * will apply. Useful for naming the output file before the export completes.
  */
-interface VideoExportSegment {
-    videoGuid: string;
-    startTimeMs: number;
-    trimStartMs: number;
-    durationMs: number;
-    videoSource: File;
-    zIndex: number;
-    filterCss: string;
-    speed: number;
-    isReversed?: boolean;
-    overlayX?: number;
-    overlayY?: number;
-    overlayWidth?: number;
-    overlayHeight?: number;
-    isOverlayFullscreen?: boolean;
-    isTitle?: boolean;
-    titleConfig?: TitleConfig;
-}
-/** One entry returned from `VideolabComposer.buildAudioTracksForExport()`. */
-interface AudioExportTrack {
-    id: string;
-    fileName: string;
-    startTimeMs: number;
-    durationMs: number;
-    volume: number;
-    zIndex: number;
-    trimStartMs: number;
-    speed: number;
-    isVideoAudio?: boolean;
-    isReversed?: boolean;
-    amplitude?: number;
-    maxDurationMs?: number;
-    audioFile?: File;
-    bleeps?: BleepChildItem[];
-}
-
-/**
- * `VideolabComposer` — the library-owned data model for a video project.
- *
- * Pure data only: file assets + media items, plus the queries / mutations /
- * serialization that operate on them. No DOM, no React, no file system, no
- * audio extraction, no telemetry.
- *
- * Host applications wrap `VideolabComposer` in their own service to layer on
- * concerns like undo/redo, selection, file-system persistence, and audio
- * extraction. Hosts react to model mutations via `subscribe()`.
- */
-
-/** Build a `VideoFileAsset` from a demuxer-produced `VideoDetails`. */
-declare function videoDetailsToFileAsset(guid: string, fileName: string, fileSize: number, mimeType: string, vd: VideoDetails, file?: File): VideoFileAsset;
-/** Reproduce a `VideoDetails` from a stored `VideoFileAsset` (back-compat). */
-declare function fileAssetToVideoDetails(asset: VideoFileAsset): VideoDetails;
-declare class VideolabComposer {
-    projectName: string;
-    private assets;
-    private media;
-    private listeners;
-    constructor(projectName?: string);
-    /** Subscribe to mutation events. Returns an unsubscribe function. */
-    subscribe(listener: VideolabComposerListener): () => void;
-    private emit;
-    /** Shallow copy of all file assets. */
-    getAllAssets(): AnyFileAsset[];
-    getAsset(guid: string): AnyFileAsset | undefined;
-    /** Returns the asset backing a media item, or undefined for titles. */
-    getAssetForMediaItem(item: MediaItem): AnyFileAsset | undefined;
-    getVideoAsset(guid: string): VideoFileAsset | undefined;
-    /** Returns the runtime `File` for a media item, when one is attached. */
-    getFileForMediaItem(itemGuid: string): File | undefined;
-    /** Back-compat bridge: read `VideoDetails` shape for a stored video asset. */
-    getVideoDetails(assetGuid: string): VideoDetails | undefined;
-    /** Adds a pre-built asset. Generates a GUID if missing. Returns the guid. */
-    addAsset(asset: AnyFileAsset): string;
-    removeAsset(guid: string): void;
-    /** Shallow-merges properties onto a stored asset. */
-    updateAsset(guid: string, updates: Partial<AnyFileAsset>): void;
-    /** Refreshes a video asset's codec/tracks/size from a fresh `VideoDetails`. */
-    updateVideoAssetDetails(assetGuid: string, details: VideoDetails): void;
-    /** Shallow copy of all top-level media items. */
-    getAll(): MediaItem[];
-    getVideoMedia(): VideoMediaItem[];
-    /** Returns standalone audio items (excluding video-audio children). */
-    getAudioItems(): AudioMediaItem[];
-    getImageItems(): ImageMediaItem[];
-    getTitleItems(): TitleMediaItem[];
-    /** Searches only top-level items. */
-    findByGuid(guid: string): MediaItem | undefined;
-    /** Searches top-level items and nested video child items. */
-    findByGuidDeep(guid: string): MediaItem | VideoChildItem | undefined;
-    findByGroupId(groupId: string): VideoMediaItem[];
-    /**
-     * Finds the first non-title media item whose backing asset has a given
-     * file name.
-     */
-    findByFileName(fileName: string): MediaItem | undefined;
-    filterMedia(predicate: (item: MediaItem) => boolean): MediaItem[];
-    someMedia(predicate: (item: MediaItem) => boolean): boolean;
-    countMedia(predicate: (item: MediaItem) => boolean): number;
-    get mediaCount(): number;
-    forEachMedia(callback: (item: MediaItem) => void): void;
-    /** Resolves the display name (asset filename or title text). */
-    getMediaItemFileName(item: MediaItem): string;
-    /** Shallow-merges properties onto a top-level media item. */
-    updateMedia(guid: string, updates: Partial<MediaItem>): void;
-    /** Updates a top-level item or any nested video child by GUID. */
-    updateMediaDeep(guid: string, updates: Record<string, unknown>): void;
-    /** Push a fully-formed `MediaItem`. Returns its guid. */
-    pushMedia(item: MediaItem): string;
-    removeFromTimeline(guid: string): void;
-    /** Removes all items matching `predicate` and emits an event per item. */
-    removeWhere(predicate: (item: MediaItem) => boolean): void;
-    private computeAutoZIndex;
-    /**
-     * Adds a video file as a new `VideoMediaItem`. Reuses an existing asset when
-     * one already exists with the same `fileName`. Returns the new item's guid.
-     *
-     * Z-index is assigned automatically: 0 when not overlapping any other video,
-     * otherwise one above the highest existing video.
-     */
-    addVideoMedia(fileName: string, fileSize: number, startTime: number, duration: number, details: VideoDetails, file?: File, mimeType?: string): string;
-    addTitleMedia(fileName: string, startTime: number, duration: number, titleConfig: TitleConfig): string;
-    addImageMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, x: number, y: number, width: number, height: number, zIndex: number, mimeType?: string, effectType?: ImageMediaItem['effectType']): string;
-    addAudioMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, maxDurationMs: number, volume: number, zIndex: number, mimeType?: string, amplitude?: number, prompt?: string): string;
-    /**
-     * Attaches a pre-built `AudioChildItem` (e.g. host-extracted video audio) to
-     * a video item. The library does not perform audio extraction itself — hosts
-     * are expected to extract WAV or wire up streaming, then call this method.
-     * Returns the child's guid, or null if the parent video is missing or
-     * already has an attached audio child.
-     */
-    attachVideoAudio(videoGuid: string, audio: AudioChildItem): string | null;
-    /**
-     * Removes a media item by guid. If the guid identifies a nested child item
-     * (transition, frame, bleep) the child is removed from its parent's items
-     * array. When `removeOrphanedAsset` is true and no remaining media item
-     * references the removed item's asset, the asset is also removed.
-     */
-    removeMedia(guid: string, removeOrphanedAsset?: boolean): void;
-    /** Finds the topmost video item that contains the given timeline position. */
-    private findVideoAtTime;
-    /**
-     * Adds a transition to the video at `startTime`. Only one transition of each
-     * type is allowed per video — duplicate adds return null.
-     */
-    addTransition(transitionType: TransitionType, startTime: number, duration: number): string | null;
-    /** Flattens all transitions from videos and titles, tagged with parent guid. */
-    getAllTransitions(): Array<TransitionChildItem & {
-        parentVideoGuid: string;
-    }>;
-    /**
-     * Adds (or replaces) a frame overlay on the video at `startTime`. Only one
-     * frame per video; an existing frame is replaced rather than appended.
-     */
-    addFrame(frameId: string, startTime: number, duration: number): string | null;
-    removeFrame(videoGuid: string): void;
-    /**
-     * Adds a bleep to a video or audio parent. `startTimeMs` is parent-relative.
-     * `durationMs` is clamped to ≥ 50ms.
-     */
-    addBleep(parentGuid: string, bleepKind: BleepKind, startTimeMs: number, durationMs: number, guid?: string): string | null;
-    removeBleep(parentGuid: string, bleepGuid: string): void;
-    /** Clamps `durationMs` to [50, 30000] ms. */
-    updateBleepDuration(parentGuid: string, bleepGuid: string, durationMs: number): void;
-    getBleeps(parentGuid: string): BleepChildItem[];
-    /** Flattens all bleeps from all parents, tagged with parent guid. */
-    getAllBleeps(): Array<BleepChildItem & {
-        parentGuid: string;
-    }>;
-    /** Flattens all frames from all videos, tagged with parent guid. */
-    getAllFrames(): Array<FrameChildItem & {
-        parentVideoGuid: string;
-    }>;
-    /** Removes all media items and assets, emitting per-item removal events. */
-    clear(): void;
-    /**
-     * Builds the array of video segments to feed into the export pipeline.
-     * Includes video items with loaded `File` objects and all title items.
-     * Returned segments are sorted by `startTimeMs` ascending.
-     */
-    buildVideoSegmentsForExport(): VideoExportSegment[];
-    /**
-     * Builds the array of audio tracks to feed into the audio mixer.
-     * Each video's attached audio child is included (duration capped to the
-     * parent video's duration, speed and reverse inherited). Standalone audio
-     * items use their own speed.
-     */
-    buildAudioTracksForExport(): AudioExportTrack[];
-    /**
-     * Returns a JSON-safe snapshot of the composition. `File` objects and
-     * runtime-only fields are excluded; `Uint8Array` codec fields on video
-     * assets are converted to base64. Audio children are stripped from video
-     * items because they are re-extracted by the host on load.
-     */
-    toJSON(): ProjectData;
-    /**
-     * Rehydrates a `VideolabComposer` from previously-serialized `ProjectData`.
-     * Base64 codec fields are decoded back to `Uint8Array`. Audio children are
-     * stripped from video items (hosts re-extract on load). Emits a
-     * `project-loaded` event before returning.
-     *
-     * Note: `File` objects on assets are NOT restored — hosts must resolve
-     * those separately (e.g. from a project folder) and attach them via
-     * `updateAsset()` after construction.
-     */
-    static fromJSON(data: ProjectData): VideolabComposer;
-    /**
-     * Convenience wrapper: parses a `.videolab` JSON file and returns a fresh
-     * `VideolabComposer`. Throws on parse failure.
-     */
-    static fromProjectFile(projectFile: File): Promise<VideolabComposer>;
-}
+declare function outputExtensionFor(composer: VideolabComposer): 'mp4' | 'webm';
 
 /**
  * builds available resolution presets for a given source width/height.
@@ -3987,4 +4069,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
