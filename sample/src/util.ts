@@ -35,17 +35,15 @@ export interface ExportProgress {
 
 export async function runExport(
   composer: VideolabComposer,
-  onProgress?: (p: ExportProgress) => void
+  onExportProgress?: (p: ExportProgress) => void
 ): Promise<Blob> {
   const { blob } = await libRunExport(composer, {
-    onProgress: onProgress
-      ? (info) =>
-          onProgress({
-            percentage: info.percentage,
-            currentSegment: info.currentSegment,
-            totalSegments: info.totalSegments,
-          })
-      : undefined,
+    onProgress: (info) =>
+      onExportProgress?.({
+        percentage: info.percentage,
+        currentSegment: info.currentSegment,
+        totalSegments: info.totalSegments,
+      }),
   });
   return blob;
 }

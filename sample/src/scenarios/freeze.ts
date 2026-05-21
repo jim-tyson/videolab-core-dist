@@ -73,7 +73,7 @@ export function renderFreezeScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'fz',
-    onChange: (file, details) => {
+    onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
       if (details) {
