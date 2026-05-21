@@ -45,7 +45,7 @@ export function renderFiltersScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'flt',
-    onChange: (file, details) => {
+    onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
       exportBtn.disabled = !(file && details);

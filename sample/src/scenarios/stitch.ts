@@ -51,7 +51,7 @@ export function renderStitchScenario(host: HTMLElement): void {
     const picker = createVideoPicker({
       label: labels[index],
       idPrefix: `st-${index + 1}`,
-      onChange: (f, d) => {
+      onChange: ({ file: f, details: d }) => {
         slots[index].file = f;
         slots[index].details = d;
         refreshButton();

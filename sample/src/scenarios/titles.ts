@@ -75,7 +75,7 @@ export function renderTitlesScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'ti',
-    onChange: (f, d) => {
+    onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
       exportBtn.disabled = !(f && d);

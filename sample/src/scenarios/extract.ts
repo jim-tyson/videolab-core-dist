@@ -87,7 +87,7 @@ export function renderExtractScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'ex',
-    onChange: (file, details) => {
+    onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
       range.setDuration(details ? details.duration : 0);

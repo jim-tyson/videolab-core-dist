@@ -27,7 +27,7 @@ export function renderExtractAudioScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'ea',
-    onChange: (file, details) => {
+    onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
       extractBtn.disabled = !file || !details;

@@ -24,11 +24,16 @@ export interface VideoPicker {
   readonly details: VideoDetails | null;
 }
 
+export interface VideoPickerChange {
+  file: File | null;
+  details: VideoDetails | null;
+}
+
 export interface VideoPickerOptions {
   label: string;
   /** Unique id prefix for the input element (avoid collisions across pickers). */
   idPrefix: string;
-  onChange: (file: File | null, details: VideoDetails | null) => void;
+  onChange: (change: VideoPickerChange) => void;
 }
 
 export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
@@ -143,13 +148,13 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
         `${picked.name} - ${details.videoWidth}\u00D7${details.videoHeight}, ` +
         formatMs(details.duration);
       showLoaded();
-      options.onChange(picked, details);
+      options.onChange({ file: picked, details });
     } catch (err) {
       (picker as { file: File | null }).file = null;
       (picker as { details: VideoDetails | null }).details = null;
       console.error('Failed to read video:', err);
       showEmpty();
-      options.onChange(null, null);
+      options.onChange({ file: null, details: null });
     }
   }
 
@@ -158,7 +163,7 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
     (picker as { file: File | null }).file = null;
     (picker as { details: VideoDetails | null }).details = null;
     showEmpty();
-    options.onChange(null, null);
+    options.onChange({ file: null, details: null });
   });
 
   // Click the `+` link to open the native file picker.

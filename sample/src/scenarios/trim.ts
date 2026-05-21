@@ -42,7 +42,7 @@ export function renderTrimScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'trim',
-    onChange: (f, d) => {
+    onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
       if (f && d) {

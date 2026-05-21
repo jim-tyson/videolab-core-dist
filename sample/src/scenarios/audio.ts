@@ -70,7 +70,7 @@ export function renderAudioScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'aud',
-    onChange: (f, d) => {
+    onChange: ({ file: f, details: d }) => {
       videoFile = f;
       videoDetails = d;
       refreshButton();

@@ -51,7 +51,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
   const picker = createVideoPicker({
     label: 'Video file',
     idPrefix: 'ov',
-    onChange: (f, d) => {
+    onChange: ({ file: f, details: d }) => {
       videoFile = f;
       videoDetails = d;
       refreshButton();
