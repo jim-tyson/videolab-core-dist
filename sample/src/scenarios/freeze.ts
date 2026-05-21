@@ -79,12 +79,10 @@ export function renderFreezeScenario(host: HTMLElement): void {
       if (details) {
         startSlider.setRange(0, Math.max(0, details.duration - 100), 100);
         startSlider.setValue(Math.floor(details.duration / 2));
-        startSlider.setDisabled(false);
-        durationSlider.setDisabled(false);
         exportBtn.disabled = false;
       } else {
-        startSlider.setDisabled(true);
-        durationSlider.setDisabled(true);
+        startSlider.setRange(0, 0, 100);
+        startSlider.setValue(0);
         exportBtn.disabled = true;
       }
     },
@@ -99,7 +97,6 @@ export function renderFreezeScenario(host: HTMLElement): void {
     value: 0,
     format: formatMs,
   });
-  startSlider.setDisabled(true);
   host.appendChild(startSlider.element);
 
   const durationSlider = createSlider({
@@ -110,7 +107,6 @@ export function renderFreezeScenario(host: HTMLElement): void {
     value: 2,
     format: (v) => `${v}s`,
   });
-  durationSlider.setDisabled(true);
   host.appendChild(durationSlider.element);
 
   const exportBtn = document.createElement('button');

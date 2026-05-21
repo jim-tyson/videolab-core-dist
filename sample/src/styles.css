@@ -179,22 +179,28 @@ button.action:disabled {
   color: #9cdcfe;
 }
 
-.field input[type='range'] {
+.range-row input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
-  background: #2d2d30;
+  background: linear-gradient(
+    to right,
+    #0e639c 0%,
+    #0e639c var(--progress, 0%),
+    #2d2d30 var(--progress, 0%),
+    #2d2d30 100%
+  );
   border: 1px solid #444;
   border-radius: 2px;
   outline: none;
   padding: 0;
 }
 
-.field input[type='range']:focus {
+.range-row input[type='range']:focus {
   border-color: #0e639c;
 }
 
-.field input[type='range']::-webkit-slider-thumb {
+.range-row input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -206,11 +212,11 @@ button.action:disabled {
   transition: background 120ms ease-out;
 }
 
-.field input[type='range']::-webkit-slider-thumb:hover {
+.range-row input[type='range']::-webkit-slider-thumb:hover {
   background: #1177bb;
 }
 
-.field input[type='range']::-moz-range-thumb {
+.range-row input[type='range']::-moz-range-thumb {
   width: 14px;
   height: 14px;
   background: #0e639c;
@@ -219,14 +225,154 @@ button.action:disabled {
   cursor: pointer;
 }
 
-.field input[type='range']::-moz-range-thumb:hover {
+.range-row input[type='range']::-moz-range-thumb:hover {
   background: #1177bb;
 }
 
-.field input[type='range']::-moz-range-track {
+.range-row input[type='range']::-moz-range-track {
   height: 4px;
-  background: #2d2d30;
+  background: transparent;
   border-radius: 2px;
+}
+
+.range-row input[type='range']::-moz-range-progress {
+  height: 4px;
+  background: #0e639c;
+  border-radius: 2px;
+}
+
+/* Dual-handle range slider (timeRangeSlider). Two overlapping inputs
+   render only their thumbs; a separate fill div shows the selected span. */
+.dual-range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dual-range-row .dr-readout {
+  width: 64px;
+  text-align: right;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  color: #9cdcfe;
+}
+
+.dual-range-row .dr-readout:last-child {
+  text-align: left;
+}
+
+.dual-range {
+  position: relative;
+  flex: 1;
+  height: 24px;
+}
+
+.dual-range .dr-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  background: #2d2d30;
+  border: 1px solid #444;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.dual-range .dr-fill {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  background: #0e639c;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.dual-range.dr-disabled .dr-fill {
+  background: #555;
+}
+
+/* Both inputs span the full track; only the thumbs are interactive. */
+.dual-range .dr-input {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+  outline: none;
+}
+
+.dual-range .dr-input::-webkit-slider-runnable-track {
+  background: transparent;
+  border: none;
+  height: 4px;
+}
+
+.dual-range .dr-input::-moz-range-track {
+  background: transparent;
+  border: none;
+  height: 4px;
+}
+
+.dual-range .dr-input::-webkit-slider-thumb {
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #0e639c;
+  border: 2px solid #1e1e1e;
+  border-radius: 50%;
+  cursor: pointer;
+  margin-top: -5px;
+  transition: background 120ms ease-out;
+}
+
+.dual-range .dr-input::-webkit-slider-thumb:hover {
+  background: #1177bb;
+}
+
+.dual-range .dr-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 14px;
+  height: 14px;
+  background: #0e639c;
+  border: 2px solid #1e1e1e;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dual-range .dr-input::-moz-range-thumb:hover {
+  background: #1177bb;
+}
+
+.dual-range .dr-input:disabled::-webkit-slider-thumb {
+  background: #666;
+  cursor: not-allowed;
+}
+
+.dual-range .dr-input:disabled::-moz-range-thumb {
+  background: #666;
+  cursor: not-allowed;
+}
+
+/* The max input sits on top so its thumb is reachable at the right edge. */
+.dual-range .dr-min {
+  z-index: 2;
+}
+
+.dual-range .dr-max {
+  z-index: 3;
 }
 
 .status {
@@ -521,6 +667,11 @@ pre.source-view {
   transition: border-color 120ms ease, background 120ms ease;
 }
 
+.video-picker.vp-empty-state {
+  border-width: 3px;
+  cursor: pointer;
+}
+
 .video-picker.vp-dragover {
   border-color: #0e639c;
   background: #1c2a36;
@@ -559,6 +710,39 @@ pre.source-view {
   color: #9cdcfe;
   font-family: 'Consolas', 'Menlo', 'Monaco', monospace;
   word-break: break-all;
+}
+
+.video-picker .vp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.video-picker .vp-header .vp-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.video-picker .vp-close {
+  flex: 0 0 auto;
+  background: transparent;
+  color: #9cdcfe;
+  border: none;
+  width: 24px;
+  height: 24px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-picker .vp-close:hover {
+  background: #3a3a3a;
+  color: #fff;
 }
 
 .video-picker .vp-add {

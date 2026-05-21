@@ -1,13 +1,15 @@
 /**
- * Start/end time range slider component.
+ * Dual-handle time range slider.
  *
- * Two sliders that share a duration bound. The start handle is constrained
- * to be at least `minGapMs` before the end handle, and vice versa. Values
- * are in milliseconds.
+ * Renders one track with two thumbs that select a start and end time on
+ * the same axis. The start handle is constrained to be at least `minGapMs`
+ * before the end handle, and vice versa. Values are in milliseconds.
+ *
+ *   start                                  end
+ *     o-----------------------------------o
  */
 
 import { formatMs } from '../util';
-import { createSlider, type Slider } from './slider';
 
 export interface TimeRangeSlider {
   /** Root DOM node to append into the scenario. */
@@ -23,8 +25,8 @@ export interface TimeRangeSlider {
 }
 
 export interface TimeRangeSliderOptions {
-  startLabel?: string;
-  endLabel?: string;
+  /** Field label shown above the slider. Default "Range". */
+  label?: string;
   /** Minimum allowed gap between start and end, in ms. Default 100. */
   minGapMs?: number;
   /** Slider step in ms. Default 100. */
@@ -38,72 +40,130 @@ export function createTimeRangeSlider(
 ): TimeRangeSlider {
   const minGap = options.minGapMs ?? 100;
   const step = options.stepMs ?? 100;
-  const startLabel = options.startLabel ?? 'Start';
-  const endLabel = options.endLabel ?? 'End';
+  const labelText = options.label ?? 'Range';
 
   const wrapper = document.createElement('div');
+  wrapper.className = 'field';
+
+  const labelEl = document.createElement('label');
+  labelEl.textContent = labelText;
+  wrapper.appendChild(labelEl);
+
+  const row = document.createElement('div');
+  row.className = 'dual-range-row';
+  wrapper.appendChild(row);
+
+  const startReadout = document.createElement('span');
+  startReadout.className = 'value dr-readout';
+  row.appendChild(startReadout);
+
+  const dual = document.createElement('div');
+  dual.className = 'dual-range';
+  row.appendChild(dual);
+
+  const track = document.createElement('div');
+  track.className = 'dr-track';
+  dual.appendChild(track);
+
+  const fill = document.createElement('div');
+  fill.className = 'dr-fill';
+  dual.appendChild(fill);
+
+  const minInput = document.createElement('input');
+  minInput.type = 'range';
+  minInput.className = 'dr-input dr-min';
+  minInput.min = '0';
+  minInput.max = '0';
+  minInput.step = String(step);
+  minInput.value = '0';
+  dual.appendChild(minInput);
+
+  const maxInput = document.createElement('input');
+  maxInput.type = 'range';
+  maxInput.className = 'dr-input dr-max';
+  maxInput.min = '0';
+  maxInput.max = '0';
+  maxInput.step = String(step);
+  maxInput.value = '0';
+  dual.appendChild(maxInput);
+
+  const endReadout = document.createElement('span');
+  endReadout.className = 'value dr-readout';
+  row.appendChild(endReadout);
 
   let durationMs = 0;
-  let startSlider: Slider;
-  let endSlider: Slider;
+  let startMs = 0;
+  let endMs = 0;
 
-  function emit(): void {
-    options.onChange?.(startSlider.value, endSlider.value);
+  function updateFill(): void {
+    const span = Math.max(durationMs, 1);
+    const startPct = (startMs / span) * 100;
+    const endPct = (endMs / span) * 100;
+    fill.style.left = `${startPct}%`;
+    fill.style.right = `${100 - endPct}%`;
   }
 
-  startSlider = createSlider({
-    label: startLabel,
-    min: 0,
-    max: 0,
-    step,
-    value: 0,
-    format: formatMs,
-    onChange: (v) => {
-      if (v >= endSlider.value) {
-        const clamped = Math.max(0, endSlider.value - minGap);
-        startSlider.setValue(clamped);
-      }
-      emit();
-    },
+  function updateReadouts(): void {
+    startReadout.textContent = formatMs(startMs);
+    endReadout.textContent = formatMs(endMs);
+  }
+
+  function emit(): void {
+    options.onChange?.(startMs, endMs);
+  }
+
+  minInput.addEventListener('input', () => {
+    let v = Number(minInput.value);
+    if (v > endMs - minGap) {
+      v = Math.max(0, endMs - minGap);
+      minInput.value = String(v);
+    }
+    startMs = v;
+    updateFill();
+    updateReadouts();
+    emit();
   });
 
-  endSlider = createSlider({
-    label: endLabel,
-    min: 0,
-    max: 0,
-    step,
-    value: 0,
-    format: formatMs,
-    onChange: (v) => {
-      if (v <= startSlider.value) {
-        const clamped = Math.min(durationMs, startSlider.value + minGap);
-        endSlider.setValue(clamped);
-      }
-      emit();
-    },
+  maxInput.addEventListener('input', () => {
+    let v = Number(maxInput.value);
+    if (v < startMs + minGap) {
+      v = Math.min(durationMs, startMs + minGap);
+      maxInput.value = String(v);
+    }
+    endMs = v;
+    updateFill();
+    updateReadouts();
+    emit();
   });
 
-  wrapper.appendChild(startSlider.element);
-  wrapper.appendChild(endSlider.element);
+  updateFill();
+  updateReadouts();
 
   return {
     element: wrapper,
     get startMs(): number {
-      return startSlider.value;
+      return startMs;
     },
     get endMs(): number {
-      return endSlider.value;
+      return endMs;
     },
     setDuration(d: number): void {
       durationMs = d;
-      startSlider.setRange(0, d, step);
-      endSlider.setRange(0, d, step);
-      startSlider.setValue(0);
-      endSlider.setValue(d);
+      minInput.min = '0';
+      minInput.max = String(d);
+      maxInput.min = '0';
+      maxInput.max = String(d);
+      minInput.value = '0';
+      maxInput.value = String(d);
+      startMs = 0;
+      endMs = d;
+      updateFill();
+      updateReadouts();
     },
     setDisabled(disabled: boolean): void {
-      startSlider.setDisabled(disabled);
-      endSlider.setDisabled(disabled);
+      minInput.disabled = disabled;
+      maxInput.disabled = disabled;
+      dual.classList.toggle('dr-disabled', disabled);
     },
   };
 }

@@ -44,7 +44,7 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
   // The drop zone is the visual container. It accepts drag-and-drop and
   // wraps the empty placeholder / video preview and the `+` add link.
   const zone = document.createElement('div');
-  zone.className = 'video-picker';
+  zone.className = 'video-picker vp-empty-state';
   wrapper.appendChild(zone);
 
   const empty = document.createElement('div');
@@ -55,17 +55,30 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
   `;
   zone.appendChild(empty);
 
+  // Header shown only after a video is loaded: meta on the left, close X on the right.
+  const header = document.createElement('div');
+  header.className = 'vp-header';
+  header.style.display = 'none';
+
+  const meta = document.createElement('div');
+  meta.className = 'vp-meta';
+  header.appendChild(meta);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'vp-close';
+  closeBtn.setAttribute('aria-label', 'Remove video');
+  closeBtn.innerHTML = '&times;';
+  header.appendChild(closeBtn);
+
+  zone.appendChild(header);
+
   const preview = document.createElement('video');
   preview.className = 'vp-video';
   preview.controls = true;
   preview.preload = 'metadata';
   preview.style.display = 'none';
   zone.appendChild(preview);
-
-  const meta = document.createElement('div');
-  meta.className = 'vp-meta';
-  meta.style.display = 'none';
-  zone.appendChild(meta);
 
   const addLink = document.createElement('button');
   addLink.type = 'button';
@@ -88,7 +101,7 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
 
   let previewUrl: string | null = null;
 
-  function clearPreview(): void {
+  function showEmpty(): void {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       previewUrl = null;
@@ -96,14 +109,26 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
     preview.removeAttribute('src');
     preview.load();
     preview.style.display = 'none';
-    meta.style.display = 'none';
+    header.style.display = 'none';
     empty.style.display = '';
+    addLink.style.display = '';
+    zone.classList.add('vp-empty-state');
+  }
+
+  function showLoaded(): void {
+    empty.style.display = 'none';
+    addLink.style.display = 'none';
+    header.style.display = '';
+    preview.style.display = '';
+    zone.classList.remove('vp-empty-state');
   }
 
   async function loadFile(picked: File): Promise<void> {
+    // Show header immediately with a loading message; hide preview until ready.
     empty.style.display = 'none';
+    addLink.style.display = 'none';
+    header.style.display = '';
     preview.style.display = 'none';
-    meta.style.display = '';
     meta.textContent = `Loading ${picked.name}\u2026`;
 
     try {
@@ -114,23 +139,39 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(picked);
       preview.src = previewUrl;
-      preview.style.display = '';
       meta.textContent =
         `${picked.name} - ${details.videoWidth}\u00D7${details.videoHeight}, ` +
         formatMs(details.duration);
+      showLoaded();
       options.onChange(picked, details);
     } catch (err) {
       (picker as { file: File | null }).file = null;
       (picker as { details: VideoDetails | null }).details = null;
-      clearPreview();
-      meta.textContent = `Failed to read video: ${(err as Error).message}`;
-      meta.style.display = '';
+      console.error('Failed to read video:', err);
+      showEmpty();
       options.onChange(null, null);
     }
   }
 
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    (picker as { file: File | null }).file = null;
+    (picker as { details: VideoDetails | null }).details = null;
+    showEmpty();
+    options.onChange(null, null);
+  });
+
   // Click the `+` link to open the native file picker.
-  addLink.addEventListener('click', () => input.click());
+  addLink.addEventListener('click', (e) => {
+    e.stopPropagation();
+    input.click();
+  });
+
+  // Click anywhere in the empty drop zone to open the file picker.
+  zone.addEventListener('click', () => {
+    if (picker.file) return;
+    input.click();
+  });
 
   input.addEventListener('change', async () => {
     const picked = input.files?.[0] ?? null;

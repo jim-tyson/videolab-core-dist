@@ -90,26 +90,16 @@ export function renderExtractScenario(host: HTMLElement): void {
     onChange: (file, details) => {
       videoFile = file;
       videoDetails = details;
-      if (details) {
-        range.setDuration(details.duration);
-        range.setDisabled(false);
-        fpsSlider.setDisabled(false);
-      } else {
-        range.setDuration(0);
-        range.setDisabled(true);
-        fpsSlider.setDisabled(true);
-      }
+      range.setDuration(details ? details.duration : 0);
       refresh();
     },
   });
   host.appendChild(picker.element);
 
   const range = createTimeRangeSlider({
-    startLabel: 'Start time',
-    endLabel: 'End time',
+    label: 'Time range',
     onChange: () => refresh(),
   });
-  range.setDisabled(true);
   host.appendChild(range.element);
 
   const fpsSlider = createSlider({
@@ -121,7 +111,6 @@ export function renderExtractScenario(host: HTMLElement): void {
     format: (v) => `${v} fps`,
     onChange: () => refresh(),
   });
-  fpsSlider.setDisabled(true);
   host.appendChild(fpsSlider.element);
 
   const summary = document.createElement('div');
