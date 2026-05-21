@@ -7,12 +7,8 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
-import {
-  downloadBlob,
-  formatMs,
-  outputFileNameFor,
-  runExport,
-} from '../util';
+import { createTimeRangeSlider } from '../components/timeRangeSlider';
+import { downloadBlob, outputFileNameFor, runExport } from '../util';
 
 export function renderTrimScenario(host: HTMLElement): void {
   host.innerHTML = `
@@ -23,19 +19,7 @@ export function renderTrimScenario(host: HTMLElement): void {
     </p>
 
     <div id="trim-picker-host"></div>
-
-    <div class="field" id="trim-controls" style="display: none;">
-      <label>Start</label>
-      <div class="range-row">
-        <input type="range" id="trim-start" min="0" max="100" value="0" step="1" />
-        <span class="value" id="trim-start-val">00:00</span>
-      </div>
-      <label>End</label>
-      <div class="range-row">
-        <input type="range" id="trim-end" min="0" max="100" value="100" step="1" />
-        <span class="value" id="trim-end-val">00:00</span>
-      </div>
-    </div>
+    <div id="trim-range-host"></div>
 
     <button class="action" id="trim-export" disabled>Export trimmed video</button>
   `;
@@ -47,30 +31,13 @@ export function renderTrimScenario(host: HTMLElement): void {
 
   let file: File | null = null;
   let details: VideoDetails | null = null;
-  let startMs = 0;
-  let endMs = 0;
 
-  const controls = host.querySelector<HTMLDivElement>('#trim-controls')!;
-  const startInput = host.querySelector<HTMLInputElement>('#trim-start')!;
-  const endInput = host.querySelector<HTMLInputElement>('#trim-end')!;
-  const startVal = host.querySelector<HTMLSpanElement>('#trim-start-val')!;
-  const endVal = host.querySelector<HTMLSpanElement>('#trim-end-val')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#trim-export')!;
 
-  function syncSlidersFromDuration(durationMs: number): void {
-    startInput.min = '0';
-    startInput.max = String(durationMs);
-    startInput.step = '100';
-    startInput.value = '0';
-    endInput.min = '0';
-    endInput.max = String(durationMs);
-    endInput.step = '100';
-    endInput.value = String(durationMs);
-    startMs = 0;
-    endMs = durationMs;
-    startVal.textContent = formatMs(startMs);
-    endVal.textContent = formatMs(endMs);
-  }
+  const range = createTimeRangeSlider({
+    label: 'Trim range',
+  });
+  host.querySelector<HTMLDivElement>('#trim-range-host')!.replaceWith(range.element);
 
   const picker = createVideoPicker({
     label: 'Video file',
@@ -79,34 +46,15 @@ export function renderTrimScenario(host: HTMLElement): void {
       file = f;
       details = d;
       if (f && d) {
-        syncSlidersFromDuration(d.duration);
-        controls.style.display = 'flex';
+        range.setDuration(d.duration);
         exportBtn.disabled = false;
       } else {
-        controls.style.display = 'none';
+        range.setDuration(0);
         exportBtn.disabled = true;
       }
     },
   });
   host.querySelector<HTMLDivElement>('#trim-picker-host')!.replaceWith(picker.element);
-
-  startInput.addEventListener('input', () => {
-    startMs = Number(startInput.value);
-    if (startMs >= endMs) {
-      startMs = Math.max(0, endMs - 100);
-      startInput.value = String(startMs);
-    }
-    startVal.textContent = formatMs(startMs);
-  });
-
-  endInput.addEventListener('input', () => {
-    endMs = Number(endInput.value);
-    if (endMs <= startMs) {
-      endMs = Math.min(Number(endInput.max), startMs + 100);
-      endInput.value = String(endMs);
-    }
-    endVal.textContent = formatMs(endMs);
-  });
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;
@@ -118,6 +66,8 @@ export function renderTrimScenario(host: HTMLElement): void {
       //  This is where the magic begins
       // ============================================================
       const composer = new VideolabComposer('Trim sample');
+      const startMs = range.startMs;
+      const endMs = range.endMs;
       const durationMs = endMs - startMs;
       // Add the source video to the timeline for the trimmed length.
       const guid = composer.addVideoMedia(

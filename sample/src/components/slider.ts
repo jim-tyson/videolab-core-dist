@@ -58,15 +58,26 @@ export function createSlider(options: SliderOptions): Slider {
 
   let current = initial;
 
+  function updateProgress(): void {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const span = max - min;
+    const pct = span > 0 ? ((current - min) / span) * 100 : 0;
+    input.style.setProperty('--progress', `${pct}%`);
+  }
+
   function apply(value: number): void {
     current = value;
     readout.textContent = format(value);
+    updateProgress();
   }
 
   input.addEventListener('input', () => {
     apply(Number(input.value));
     options.onChange?.(current);
   });
+
+  updateProgress();
 
   const slider: Slider = {
     element: wrapper,

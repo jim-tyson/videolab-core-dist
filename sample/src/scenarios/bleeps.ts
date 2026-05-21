@@ -32,13 +32,7 @@ export function renderBleepsScenario(host: HTMLElement): void {
     onChange: (file, details) => {
       videoFile = file;
       videoDetails = details;
-      if (details) {
-        range.setDuration(details.duration);
-        range.setDisabled(false);
-      } else {
-        range.setDuration(0);
-        range.setDisabled(true);
-      }
+      range.setDuration(details ? details.duration : 0);
       refreshButton();
     },
   });
@@ -57,11 +51,9 @@ export function renderBleepsScenario(host: HTMLElement): void {
   const kindSelect = kindField.querySelector<HTMLSelectElement>('#bleep-kind')!;
 
   const range = createTimeRangeSlider({
-    startLabel: 'Bleep start',
-    endLabel: 'Bleep end',
+    label: 'Bleep range',
     onChange: () => refreshButton(),
   });
-  range.setDisabled(true);
   host.appendChild(range.element);
 
   const exportBtn = document.createElement('button');
