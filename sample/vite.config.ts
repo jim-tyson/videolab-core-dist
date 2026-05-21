@@ -7,5 +7,9 @@ export default defineConfig({
   server: {
     port: 5273,
     open: true,
+    fs: {
+      // Allow importing files from the parent repo (e.g. documentation/*.md).
+      allow: ['..'],
+    },
   },
 });

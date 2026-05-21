@@ -10,7 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@videolab/core": "file:.."
+    "@videolab/core": "file:..",
+    "marked": "^14.1.4"
   },
   "devDependencies": {
     "typescript": "^5.4.0",

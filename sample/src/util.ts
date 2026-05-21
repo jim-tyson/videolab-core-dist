@@ -33,7 +33,7 @@ import {
 } from '@videolab/core';
 import type { IVideoDemuxer } from '@videolab/core';
 
-function demuxerFor(file: File): IVideoDemuxer {
+export function demuxerFor(file: File): IVideoDemuxer {
   const name = file.name.toLowerCase();
   const mime = file.type.toLowerCase();
   if (mime.includes('mp4') || name.endsWith('.mp4') || name.endsWith('.m4v')) {

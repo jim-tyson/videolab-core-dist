@@ -10,10 +10,9 @@ import { VideolabComposer } from '@videolab/core';
 import type { TransitionType, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
-  formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -55,11 +54,7 @@ export function renderTransitionsScenario(host: HTMLElement): void {
       (${MIN_TRANSITION_DURATION_MS / 1000}s to ${MAX_TRANSITION_DURATION_MS / 1000}s).
     </p>
 
-    <div class="field">
-      <label for="tr-file">Video file</label>
-      <input type="file" id="tr-file" accept="video/*" />
-      <div class="file-name" id="tr-meta">No file loaded.</div>
-    </div>
+    <div id="tr-picker-host"></div>
 
     <div class="field">
       <label for="tr-start">Start transition</label>
@@ -94,8 +89,6 @@ export function renderTransitionsScenario(host: HTMLElement): void {
   let file: File | null = null;
   let details: VideoDetails | null = null;
 
-  const fileInput = host.querySelector<HTMLInputElement>('#tr-file')!;
-  const meta = host.querySelector<HTMLDivElement>('#tr-meta')!;
   const startSelect = host.querySelector<HTMLSelectElement>('#tr-start')!;
   const endSelect = host.querySelector<HTMLSelectElement>('#tr-end')!;
   const startDuration = host.querySelector<HTMLInputElement>('#tr-start-duration')!;
@@ -120,22 +113,16 @@ export function renderTransitionsScenario(host: HTMLElement): void {
     endDurationValue.textContent = formatSeconds(clampDuration(endDuration.value));
   });
 
-  fileInput.addEventListener('change', async () => {
-    const picked = fileInput.files?.[0];
-    if (!picked) return;
-    file = picked;
-    meta.textContent = `Loading ${picked.name}…`;
-    try {
-      details = await loadVideoMetadata(picked);
-      meta.textContent = `${picked.name} — ${details.videoWidth}×${details.videoHeight}, ${formatMs(
-        details.duration
-      )}`;
-      exportBtn.disabled = false;
-    } catch (err) {
-      meta.textContent = `Failed to read video: ${(err as Error).message}`;
-      exportBtn.disabled = true;
-    }
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'tr',
+    onChange: (f, d) => {
+      file = f;
+      details = d;
+      exportBtn.disabled = !(f && d);
+    },
   });
+  host.querySelector<HTMLDivElement>('#tr-picker-host')!.replaceWith(picker.element);
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;

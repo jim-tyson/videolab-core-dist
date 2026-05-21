@@ -10,10 +10,9 @@ import { VideolabComposer } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
+import { createVideoPicker } from '../components/videoPicker';
 import {
   downloadBlob,
-  formatMs,
-  loadVideoMetadata,
   outputFileNameFor,
   runExport,
 } from '../util';
@@ -32,11 +31,7 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
       and ends ${OVERLAY_TAIL_MARGIN_MS / 1000}s before the base video ends.
     </p>
 
-    <div class="field">
-      <label for="vov-video">Video file</label>
-      <input type="file" id="vov-video" accept="video/*" />
-      <div class="file-name" id="vov-video-meta">No file loaded.</div>
-    </div>
+    <div id="vov-picker-host"></div>
 
     <button class="action" id="vov-export" disabled>Export with video overlay</button>
   `;
@@ -49,28 +44,24 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
   let file: File | null = null;
   let details: VideoDetails | null = null;
 
-  const fileInput = host.querySelector<HTMLInputElement>('#vov-video')!;
-  const meta = host.querySelector<HTMLDivElement>('#vov-video-meta')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#vov-export')!;
 
-  fileInput.addEventListener('change', async () => {
-    const picked = fileInput.files?.[0];
-    if (!picked) return;
-    file = picked;
-    meta.textContent = `Loading ${picked.name}…`;
-    try {
-      details = await loadVideoMetadata(picked);
-      const tooShort =
-        details.duration <= OVERLAY_HEAD_MARGIN_MS + OVERLAY_TAIL_MARGIN_MS;
-      meta.textContent =
-        `${picked.name} — ${details.videoWidth}×${details.videoHeight}, ${formatMs(details.duration)}` +
-        (tooShort ? ' (too short for overlay)' : '');
-      exportBtn.disabled = tooShort;
-    } catch (err) {
-      meta.textContent = `Failed to read video: ${(err as Error).message}`;
-      exportBtn.disabled = true;
-    }
+  const picker = createVideoPicker({
+    label: 'Video file',
+    idPrefix: 'vov',
+    onChange: (f, d) => {
+      file = f;
+      details = d;
+      if (f && d) {
+        const tooShort =
+          d.duration <= OVERLAY_HEAD_MARGIN_MS + OVERLAY_TAIL_MARGIN_MS;
+        exportBtn.disabled = tooShort;
+      } else {
+        exportBtn.disabled = true;
+      }
+    },
   });
+  host.querySelector<HTMLDivElement>('#vov-picker-host')!.replaceWith(picker.element);
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;
