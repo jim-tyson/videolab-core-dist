@@ -87,7 +87,7 @@ export function renderSpeedScenario(host: HTMLElement): void {
     <div class="field">
       <label>
         <input type="checkbox" id="sp-stitch" />
-        Stitch output into a single file
+        Stitch output to single video
       </label>
     </div>
 
@@ -107,14 +107,24 @@ export function renderSpeedScenario(host: HTMLElement): void {
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
 
+  function refreshExportLabel(): void {
+    const singleOutput = stitchCheckbox.checked || stitchCheckbox.disabled;
+    exportBtn.textContent = singleOutput ? 'Export video' : 'Export all parts';
+  }
+
   function refreshStitchAvailable(): void {
     // Only useful when there will be more than one part. With the
     // range at the full duration, the export is a single sped-up file.
     const totalMs = details?.duration ?? 0;
     const multiPart = totalMs > 0 && (range.startMs > 0 || range.endMs < totalMs);
+    const wasDisabled = stitchCheckbox.disabled;
     stitchCheckbox.disabled = !multiPart;
-    if (!multiPart) stitchCheckbox.checked = false;
+    if (!multiPart) stitchCheckbox.checked = true;
+    else if (wasDisabled) stitchCheckbox.checked = true;
+    refreshExportLabel();
   }
+
+  stitchCheckbox.addEventListener('change', refreshExportLabel);
 
   const speedSlider = createSlider({
     label: 'Speed',
@@ -127,7 +137,7 @@ export function renderSpeedScenario(host: HTMLElement): void {
   host.querySelector<HTMLDivElement>('#sp-speed-host')!.replaceWith(speedSlider.element);
 
   const range = createTimeRangeSlider({
-    label: 'Segment to retime (source time)',
+    label: 'Segment to retime',
     onChange: () => refreshStitchAvailable(),
   });
   host.querySelector<HTMLDivElement>('#sp-range-host')!.replaceWith(range.element);

@@ -1262,6 +1262,16 @@ declare function getWebCodecsCodec(mkvCodec: string, codecPrivate?: Uint8Array):
 
 declare function isH264Codec(codecType: VideoCodecType | undefined): boolean;
 declare function isH265Codec(codecType: VideoCodecType | undefined): boolean;
+/**
+ * Map a raw codec string from any demuxer to a short human-friendly
+ * label (`H.264`, `H.265`, `VP9`, `VP8`, `AV1`). MKV/WebM demuxers
+ * report codecs like `V_MPEG4/ISO/AVC` while MP4 reports the RFC 6381
+ * form (`avc1.42E01E`); this helper accepts both.
+ *
+ * Returns `null` when the codec is unknown or missing so callers can
+ * omit the label entirely instead of showing a placeholder.
+ */
+declare function getCodecLabel(codec: string | undefined | null): string | null;
 
 /**
  * Frame Decoder Type Definitions
@@ -3442,6 +3452,17 @@ interface VideoExportOptions {
     height: number;
     outputCodec: string;
     /**
+     * Override the encoder target bitrate (bits/sec). When omitted, the
+     * exporter picks a bitrate scaled to the output resolution.
+     */
+    bitrate?: number;
+    /**
+     * Override the encoder target frame rate (fps). When omitted, the
+     * exporter uses the source video's frame rate (or 30 fps for
+     * encoder-only content).
+     */
+    frameRate?: number;
+    /**
      * When true, the export pipeline overlays a watermark image on each frame.
      * The watermark bytes are fetched from the configured AssetResolver via
      * `resolveWatermarkImage()`. If no resolver is configured (or it returns null),
@@ -3825,6 +3846,24 @@ interface RunExportOptions {
      */
     width?: number;
     height?: number;
+    /**
+     * Override the encoder target bitrate (bits/sec). When omitted, the
+     * exporter picks a bitrate scaled to the output resolution.
+     */
+    bitrate?: number;
+    /**
+     * Override the encoder target frame rate (fps). When omitted, the
+     * exporter uses the source video's frame rate (or 30 fps for
+     * encoder-only content).
+     */
+    frameRate?: number;
+    /**
+     * Force the container format. When omitted, the container is chosen
+     * automatically based on the source files (MP4 is the typical result;
+     * single-segment WebM passthrough stays as WebM). Setting this to
+     * `'mp4'` for a WebM source triggers transcoding into MP4.
+     */
+    containerFormat?: 'mp4' | 'webm';
     /** Forwarded to `VideoExporter`. Requires a configured `AssetResolver.resolveWatermarkImage`. */
     watermarkEnabled?: boolean;
     /** Forwarded to `VideoExporter` for cooperative cancellation. */
@@ -3888,6 +3927,8 @@ interface EstimateExportTimeForVideoOptions {
     height?: number;
     /** Override the duration to estimate (defaults to the source duration). */
     durationMs?: number;
+    /** Override the export frame rate (defaults to the source frame rate). */
+    frameRate?: number;
 }
 /**
  * Estimate the wall-clock export time (in milliseconds) for a single
@@ -4112,4 +4153,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };

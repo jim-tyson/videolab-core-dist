@@ -105,11 +105,11 @@ export function renderAudioScenario(host: HTMLElement): void {
     <div class="field">
       <label>
         <input type="checkbox" id="aud-stitch" />
-        Stitch output into a single file
+        Stitch output to single video
       </label>
     </div>
 
-    <button class="action" id="aud-export" disabled>Export with new audio</button>
+    <button class="action" id="aud-export" disabled>Export all parts</button>
   `;
 
   const statusBar = createStatusBar();
@@ -129,12 +129,22 @@ export function renderAudioScenario(host: HTMLElement): void {
   exportEstimate.attachTo(exportBtn);
   const stitchCheckbox = host.querySelector<HTMLInputElement>('#aud-stitch')!;
 
+  function refreshExportLabel(): void {
+    const singleOutput = stitchCheckbox.checked || stitchCheckbox.disabled;
+    exportBtn.textContent = singleOutput ? 'Export video' : 'Export all parts';
+  }
+
   function refreshStitchAvailable(): void {
     const totalMs = videoDetails?.duration ?? 0;
     const multiPart = totalMs > 0 && (range.startMs > 0 || range.endMs < totalMs);
+    const wasDisabled = stitchCheckbox.disabled;
     stitchCheckbox.disabled = !multiPart;
-    if (!multiPart) stitchCheckbox.checked = false;
+    if (!multiPart) stitchCheckbox.checked = true;
+    else if (wasDisabled) stitchCheckbox.checked = true;
+    refreshExportLabel();
   }
+
+  stitchCheckbox.addEventListener('change', refreshExportLabel);
 
   const range = createTimeRangeSlider({
     label: 'Replace audio in range',
