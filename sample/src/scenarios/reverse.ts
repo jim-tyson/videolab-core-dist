@@ -80,7 +80,7 @@ export function renderReverseScenario(host: HTMLElement): void {
     <div class="field">
       <label>
         <input type="checkbox" id="rv-stitch" />
-        Stitch output into a single file
+        Stitch output to single video
       </label>
     </div>
 
@@ -100,15 +100,25 @@ export function renderReverseScenario(host: HTMLElement): void {
   exportEstimate.attachTo(exportBtn);
   const stitchCheckbox = host.querySelector<HTMLInputElement>('#rv-stitch')!;
 
+  function refreshExportLabel(): void {
+    const singleOutput = stitchCheckbox.checked || stitchCheckbox.disabled;
+    exportBtn.textContent = singleOutput ? 'Export video' : 'Export all parts';
+  }
+
   function refreshStitchAvailable(): void {
     const totalMs = details?.duration ?? 0;
     const multiPart = totalMs > 0 && (range.startMs > 0 || range.endMs < totalMs);
+    const wasDisabled = stitchCheckbox.disabled;
     stitchCheckbox.disabled = !multiPart;
-    if (!multiPart) stitchCheckbox.checked = false;
+    if (!multiPart) stitchCheckbox.checked = true;
+    else if (wasDisabled) stitchCheckbox.checked = true;
+    refreshExportLabel();
   }
 
+  stitchCheckbox.addEventListener('change', refreshExportLabel);
+
   const range = createTimeRangeSlider({
-    label: 'Segment to reverse (source time)',
+    label: 'Segment to reverse',
     onChange: () => refreshStitchAvailable(),
   });
   host.querySelector<HTMLDivElement>('#rv-range-host')!.replaceWith(range.element);

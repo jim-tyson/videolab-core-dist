@@ -13,6 +13,7 @@
  */
 
 import type { VideoDetails } from '@videolab/core';
+import { getCodecLabel } from '@videolab/core';
 import { formatMs, loadVideoMetadata } from '../util';
 
 export interface VideoPicker {
@@ -144,9 +145,12 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(picked);
       preview.src = previewUrl;
+      const codecLabel = getCodecLabel(details.videoCodec);
+      const codecSuffix = codecLabel ? `, ${codecLabel}` : '';
       meta.textContent =
         `${picked.name} - ${details.videoWidth}\u00D7${details.videoHeight}, ` +
-        formatMs(details.duration);
+        formatMs(details.duration) +
+        codecSuffix;
       showLoaded();
       options.onChange({ file: picked, details });
     } catch (err) {

@@ -12,6 +12,15 @@ import { estimateExportTimeForVideo } from '@videolab/core';
 import type { VideoDetails } from '@videolab/core';
 import { formatEta } from '../util';
 
+export interface ExportEstimateOverrides {
+  /** Override the export width (defaults to the source video width). */
+  width?: number;
+  /** Override the export height (defaults to the source video height). */
+  height?: number;
+  /** Override the export frame rate (defaults to the source frame rate). */
+  frameRate?: number;
+}
+
 export interface ExportEstimate {
   /** Root DOM node. Append after the export button. */
   element: HTMLElement;
@@ -22,8 +31,12 @@ export interface ExportEstimate {
    * inside the container at the same position.
    */
   attachTo(button: HTMLElement): void;
-  /** Recompute and show the estimate. Pass null to hide. */
-  update(details: VideoDetails | null): void;
+  /**
+   * Recompute and show the estimate. Pass null to hide. Optional
+   * overrides let the scenario reflect resolution / frame-rate
+   * selections without re-fetching the source video.
+   */
+  update(details: VideoDetails | null, overrides?: ExportEstimateOverrides): void;
 }
 
 export function createExportEstimate(): ExportEstimate {
@@ -42,13 +55,13 @@ export function createExportEstimate(): ExportEstimate {
       cluster.appendChild(button);
       cluster.appendChild(el);
     },
-    update(details: VideoDetails | null): void {
+    update(details: VideoDetails | null, overrides?: ExportEstimateOverrides): void {
       if (!details) {
         el.style.display = 'none';
         el.textContent = '';
         return;
       }
-      const ms = estimateExportTimeForVideo(details);
+      const ms = estimateExportTimeForVideo(details, overrides);
       if (ms <= 0) {
         el.style.display = 'none';
         el.textContent = '';

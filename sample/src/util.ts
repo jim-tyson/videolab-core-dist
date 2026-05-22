@@ -53,6 +53,39 @@ export async function runExport(
   return blob;
 }
 
+export interface RunExportExtraOptions {
+  width?: number;
+  height?: number;
+  bitrate?: number;
+  frameRate?: number;
+  containerFormat?: 'mp4' | 'webm';
+}
+
+/**
+ * Variant of `runExport` that forwards extra encoder/container overrides
+ * to the underlying library facade.
+ */
+export async function runExportWithOptions(
+  composer: VideolabComposer,
+  options: RunExportExtraOptions,
+  onExportProgress?: (p: ExportProgress) => void
+): Promise<{ blob: Blob; fileExtension: 'mp4' | 'webm' }> {
+  const startTs = Date.now();
+  const { blob, fileExtension } = await libRunExport(composer, {
+    ...options,
+    onProgress: (info) => {
+      onExportProgress?.({
+        percentage: info.percentage,
+        currentSegment: info.currentSegment,
+        totalSegments: info.totalSegments,
+      });
+    },
+  });
+  const elapsedMs = Date.now() - startTs;
+  processingLogger.emit(`Export completed in ${formatEta(elapsedMs)}.`);
+  return { blob, fileExtension };
+}
+
 export function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
