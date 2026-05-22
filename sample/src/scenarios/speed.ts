@@ -74,8 +74,9 @@ export function renderSpeedScenario(host: HTMLElement): void {
       Applies a speed change to a chosen section of a video. The
       range slider selects the source-time window to retime; the
       remaining head and tail (if any) are exported at 1.0x. Each
-      part downloads as a separate file. With the range at the full
-      duration, you get a single sped-up export.
+      part downloads as a separate file, or enable "Stitch output"
+      to concatenate them into a single file. With the range at the
+      full duration, you get a single sped-up export.
     </p>
 
     <div id="sp-picker-host"></div>

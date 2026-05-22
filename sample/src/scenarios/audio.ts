@@ -87,7 +87,8 @@ export function renderAudioScenario(host: HTMLElement): void {
       chosen range. With the range at the full duration, exports a
       single file. With a sub-range, splits the source on the segment
       boundaries and downloads each part separately (the middle part
-      uses the replacement audio).
+      uses the replacement audio), or enable "Stitch output" to
+      concatenate them into a single file.
     </p>
 
     <div id="aud-video-host"></div>

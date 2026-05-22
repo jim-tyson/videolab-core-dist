@@ -115,7 +115,7 @@ export function renderExtractScenario(host: HTMLElement): void {
 
   const summary = document.createElement('div');
   summary.className = 'field file-name';
-  summary.textContent = 'Select a video to begin.';
+  summary.textContent = '';
   host.appendChild(summary);
 
   const extractBtn = document.createElement('button');

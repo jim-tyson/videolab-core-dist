@@ -18,7 +18,6 @@ import {
   formatMs,
   outputFileNameFor,
   runExport,
-  stitchExportedBlobs,
 } from '../util';
 
 /** Minimum length (ms) for either split part to stay valid. */
@@ -36,13 +35,6 @@ export function renderSplitScenario(host: HTMLElement): void {
     <div id="split-picker-host"></div>
     <div id="split-slider-host"></div>
 
-    <div class="field">
-      <label>
-        <input type="checkbox" id="split-stitch" />
-        Stitch output into a single file
-      </label>
-    </div>
-
     <button class="action" id="split-export" disabled>Export both parts</button>
   `;
 
@@ -55,17 +47,6 @@ export function renderSplitScenario(host: HTMLElement): void {
   let details: VideoDetails | null = null;
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#split-export')!;
-  const stitchCheckbox = host.querySelector<HTMLInputElement>('#split-stitch')!;
-
-  function refreshStitchAvailable(): void {
-    // Only useful when there will be more than one part. The split
-    // produces a single part when the handle is at an endpoint.
-    const totalMs = details?.duration ?? 0;
-    const v = splitSlider.value;
-    const multiPart = totalMs > 0 && v > 0 && v < totalMs;
-    stitchCheckbox.disabled = !multiPart;
-    if (!multiPart) stitchCheckbox.checked = false;
-  }
 
   const splitSlider = createSlider({
     label: 'Split point',
@@ -74,11 +55,9 @@ export function renderSplitScenario(host: HTMLElement): void {
     step: 100,
     value: 0,
     format: formatMs,
-    onChange: () => refreshStitchAvailable(),
   });
   splitSlider.setDisabled(true);
   host.querySelector<HTMLDivElement>('#split-slider-host')!.replaceWith(splitSlider.element);
-  refreshStitchAvailable();
 
   const picker = createVideoPicker({
     label: 'Video file',
@@ -97,7 +76,6 @@ export function renderSplitScenario(host: HTMLElement): void {
         splitSlider.setDisabled(true);
         exportBtn.disabled = true;
       }
-      refreshStitchAvailable();
     },
   });
   host.querySelector<HTMLDivElement>('#split-picker-host')!.replaceWith(picker.element);
@@ -152,33 +130,15 @@ export function renderSplitScenario(host: HTMLElement): void {
     try {
       statusBar.setProgress(0, 'Exporting part1');
       const part1 = await exportPart('part1', 0, splitMs, 1, 2);
+      downloadBlob(part1.blob, part1.fileName);
 
       statusBar.setProgress(0, 'Exporting part2');
       const part2 = await exportPart('part2', splitMs, totalMs - splitMs, 2, 2);
+      downloadBlob(part2.blob, part2.fileName);
 
-      const results = [part1, part2];
-
-      if (stitchCheckbox.checked) {
-        statusBar.setProgress(0, 'Stitching parts');
-        const stitched = await stitchExportedBlobs(
-          results,
-          'split-stitched',
-          (p) =>
-            statusBar.setProgress(
-              p.percentage,
-              `Stitching - segment ${p.currentSegment}/${p.totalSegments}`
-            )
-        );
-        downloadBlob(stitched.blob, stitched.fileName);
-        statusBar.setStatus(
-          `Done. Saved ${stitched.fileName} (${(stitched.blob.size / 1024 / 1024).toFixed(2)} MB).`
-        );
-      } else {
-        for (const r of results) downloadBlob(r.blob, r.fileName);
-        statusBar.setStatus(
-          `Done. Saved ${part1.fileName} (${(part1.blob.size / 1024 / 1024).toFixed(2)} MB) and ${part2.fileName} (${(part2.blob.size / 1024 / 1024).toFixed(2)} MB).`
-        );
-      }
+      statusBar.setStatus(
+        `Done. Saved ${part1.fileName} (${(part1.blob.size / 1024 / 1024).toFixed(2)} MB) and ${part2.fileName} (${(part2.blob.size / 1024 / 1024).toFixed(2)} MB).`
+      );
     } catch (err) {
       statusBar.setError(`Export failed: ${(err as Error).message}`);
     } finally {

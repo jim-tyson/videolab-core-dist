@@ -68,8 +68,9 @@ export function renderReverseScenario(host: HTMLElement): void {
       Reverses a chosen section of the video. The range slider selects
       the source-time window to reverse; the remaining head and tail
       (if any) export forward at 1.0x. Each part downloads as a
-      separate file. With the range at the full duration, you get a
-      single reversed export.
+      separate file, or enable "Stitch output" to concatenate them
+      into a single file. With the range at the full duration, you
+      get a single reversed export.
     </p>
 
     <div id="rv-picker-host"></div>
