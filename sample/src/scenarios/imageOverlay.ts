@@ -7,6 +7,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
   downloadBlob,
@@ -104,6 +105,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
   const imageMeta = host.querySelector<HTMLDivElement>('#ov-image-meta')!;
   const positionSelect = host.querySelector<HTMLSelectElement>('#ov-position')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ov-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const range = createTimeRangeSlider({
     label: 'Overlay visible range',
@@ -120,6 +123,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       videoFile = f;
       videoDetails = d;
+      exportEstimate.update(d);
       if (f && d) {
         range.setDuration(d.duration);
         // Default: overlay covers the second half of the video.
@@ -185,8 +189,10 @@ export function renderOverlayScenario(host: HTMLElement): void {
       );
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'overlay');

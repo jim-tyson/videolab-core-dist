@@ -17,6 +17,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import { createSlider } from '../components/slider';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
@@ -103,6 +104,8 @@ export function renderSpeedScenario(host: HTMLElement): void {
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#sp-export')!;
   const stitchCheckbox = host.querySelector<HTMLInputElement>('#sp-stitch')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   function refreshStitchAvailable(): void {
     // Only useful when there will be more than one part. With the
@@ -136,6 +139,7 @@ export function renderSpeedScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       if (f && d) {
         // Default range covers the entire video.
         range.setDuration(d.duration);
@@ -178,11 +182,13 @@ export function renderSpeedScenario(host: HTMLElement): void {
       speed: part.speed,
     });
 
-    const blob = await runExport(composer, (p) =>
-      statusBar.setProgress(
-        p.percentage,
-        `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
-      )
+    const blob = await runExport(
+      composer,
+      (p) =>
+        statusBar.setProgress(
+          p.percentage,
+          `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
+        )
     );
     const fileName = outputFileNameFor(composer, part.label);
     return { blob, fileName };

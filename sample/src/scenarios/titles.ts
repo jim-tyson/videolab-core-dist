@@ -12,6 +12,7 @@ import type { TitleAnimationType, TitleConfig, VideoDetails } from '@videolab/co
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -71,6 +72,8 @@ export function renderTitlesScenario(host: HTMLElement): void {
   const textInput = host.querySelector<HTMLTextAreaElement>('#ti-text')!;
   const animationSelect = host.querySelector<HTMLSelectElement>('#ti-animation')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ti-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const picker = createVideoPicker({
     label: 'Video file',
@@ -78,6 +81,7 @@ export function renderTitlesScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       exportBtn.disabled = !(f && d);
     },
   });
@@ -127,8 +131,10 @@ export function renderTitlesScenario(host: HTMLElement): void {
       composer.addTitleMedia('Title card', 0, titleDurationMs, titleConfig);
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'titles');

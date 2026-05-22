@@ -8,6 +8,7 @@ import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
+import { createExportEstimate } from '../components/exportEstimate';
 import { downloadBlob, outputFileNameFor, runExport } from '../util';
 
 export function renderTrimScenario(host: HTMLElement): void {
@@ -33,6 +34,8 @@ export function renderTrimScenario(host: HTMLElement): void {
   let details: VideoDetails | null = null;
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#trim-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const range = createTimeRangeSlider({
     label: 'Trim range',
@@ -45,6 +48,7 @@ export function renderTrimScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       if (f && d) {
         range.setDuration(d.duration);
         exportBtn.disabled = false;
@@ -86,8 +90,10 @@ export function renderTrimScenario(host: HTMLElement): void {
       });
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'trimmed');

@@ -11,6 +11,7 @@ import type { TransitionType, VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -96,6 +97,8 @@ export function renderTransitionsScenario(host: HTMLElement): void {
   const endDuration = host.querySelector<HTMLInputElement>('#tr-end-duration')!;
   const endDurationValue = host.querySelector<HTMLSpanElement>('#tr-end-duration-value')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#tr-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const formatSeconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
   const clampDuration = (raw: string): number => {
@@ -133,6 +136,7 @@ export function renderTransitionsScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       exportBtn.disabled = !(f && d);
     },
   });
@@ -173,8 +177,10 @@ export function renderTransitionsScenario(host: HTMLElement): void {
       }
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'transitions');

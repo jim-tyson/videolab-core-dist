@@ -14,6 +14,7 @@ import {
   VideolabComposer,
   runExport as libRunExport,
   outputExtensionFor,
+  processingLogger,
   getDemuxerForFile,
 } from '@videolab/core';
 import type { IVideoDemuxer, VideoDetails } from '@videolab/core';
@@ -37,14 +38,18 @@ export async function runExport(
   composer: VideolabComposer,
   onExportProgress?: (p: ExportProgress) => void
 ): Promise<Blob> {
+  const startTs = Date.now();
   const { blob } = await libRunExport(composer, {
-    onProgress: (info) =>
+    onProgress: (info) => {
       onExportProgress?.({
         percentage: info.percentage,
         currentSegment: info.currentSegment,
         totalSegments: info.totalSegments,
-      }),
+      });
+    },
   });
+  const elapsedMs = Date.now() - startTs;
+  processingLogger.emit(`Export completed in ${formatEta(elapsedMs)}.`);
   return blob;
 }
 
@@ -66,6 +71,18 @@ export function formatMs(ms: number): string {
     .padStart(2, '0');
   const ss = (totalSec % 60).toString().padStart(2, '0');
   return `${mm}:${ss}`;
+}
+
+/**
+ * Format an estimate as a short human-friendly string for the status-bar
+ * ETA: under a minute as `Ns`, otherwise `MmSs`.
+ */
+export function formatEta(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const mm = Math.floor(totalSec / 60);
+  const ss = totalSec % 60;
+  return `${mm}m ${ss.toString().padStart(2, '0')}s`;
 }
 
 export function outputFileNameFor(

@@ -12,6 +12,7 @@ import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
+import { createExportEstimate } from '../components/exportEstimate';
 import { downloadBlob, outputFileNameFor, runExport } from '../util';
 
 export function renderBleepsScenario(host: HTMLElement): void {
@@ -32,6 +33,7 @@ export function renderBleepsScenario(host: HTMLElement): void {
     onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
+      exportEstimate.update(details);
       range.setDuration(details ? details.duration : 0);
       refreshButton();
     },
@@ -61,6 +63,9 @@ export function renderBleepsScenario(host: HTMLElement): void {
   exportBtn.textContent = 'Export with bleep';
   exportBtn.disabled = true;
   host.appendChild(exportBtn);
+
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const statusBar = createStatusBar();
   const debugLog = createDebugLog();
@@ -102,8 +107,10 @@ export function renderBleepsScenario(host: HTMLElement): void {
       );
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'bleeped');

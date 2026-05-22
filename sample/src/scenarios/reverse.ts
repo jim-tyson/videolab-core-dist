@@ -13,6 +13,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
   downloadBlob,
@@ -95,6 +96,8 @@ export function renderReverseScenario(host: HTMLElement): void {
   let details: VideoDetails | null = null;
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#rv-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
   const stitchCheckbox = host.querySelector<HTMLInputElement>('#rv-stitch')!;
 
   function refreshStitchAvailable(): void {
@@ -117,6 +120,7 @@ export function renderReverseScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       if (f && d) {
         // Default range covers the entire video.
         range.setDuration(d.duration);
@@ -157,11 +161,13 @@ export function renderReverseScenario(host: HTMLElement): void {
       isReversed: part.reversed,
     });
 
-    const blob = await runExport(composer, (p) =>
-      statusBar.setProgress(
-        p.percentage,
-        `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
-      )
+    const blob = await runExport(
+      composer,
+      (p) =>
+        statusBar.setProgress(
+          p.percentage,
+          `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
+        )
     );
     const fileName = outputFileNameFor(composer, part.label);
     return { blob, fileName };

@@ -13,6 +13,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
   downloadBlob,
@@ -124,6 +125,8 @@ export function renderAudioScenario(host: HTMLElement): void {
   const audioInput = host.querySelector<HTMLInputElement>('#aud-audio')!;
   const audioMeta = host.querySelector<HTMLDivElement>('#aud-audio-meta')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#aud-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
   const stitchCheckbox = host.querySelector<HTMLInputElement>('#aud-stitch')!;
 
   function refreshStitchAvailable(): void {
@@ -150,6 +153,7 @@ export function renderAudioScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       videoFile = f;
       videoDetails = d;
+      exportEstimate.update(d);
       if (f && d) {
         range.setDuration(d.duration);
         range.setRange(0, d.duration);
@@ -226,11 +230,13 @@ export function renderAudioScenario(host: HTMLElement): void {
       );
     }
 
-    const blob = await runExport(composer, (p) =>
-      statusBar.setProgress(
-        p.percentage,
-        `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
-      )
+    const blob = await runExport(
+      composer,
+      (p) =>
+        statusBar.setProgress(
+          p.percentage,
+          `Exporting ${part.label} (${index}/${total}) - segment ${p.currentSegment}/${p.totalSegments}`
+        )
     );
     const fileName = outputFileNameFor(composer, part.label);
     return { blob, fileName };

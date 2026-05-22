@@ -1,0 +1,61 @@
+/**
+ * Tiny pre-export estimate label.
+ *
+ * Renders a small "Est. 1m 45s" line that scenarios place under their
+ * export button so the user knows roughly how long the export will take
+ * before they click. Call `update(details)` whenever the source video
+ * changes (or pass null to hide). The estimate uses the library's
+ * `estimateExportTimeForVideo` helper.
+ */
+
+import { estimateExportTimeForVideo } from '@videolab/core';
+import type { VideoDetails } from '@videolab/core';
+import { formatEta } from '../util';
+
+export interface ExportEstimate {
+  /** Root DOM node. Append after the export button. */
+  element: HTMLElement;
+  /**
+   * Wrap the given button and the estimate label in a flex column
+   * container so the label sits centered directly under the button.
+   * The button is removed from its current parent and re-inserted
+   * inside the container at the same position.
+   */
+  attachTo(button: HTMLElement): void;
+  /** Recompute and show the estimate. Pass null to hide. */
+  update(details: VideoDetails | null): void;
+}
+
+export function createExportEstimate(): ExportEstimate {
+  const el = document.createElement('div');
+  el.className = 'export-estimate';
+  el.style.display = 'none';
+  return {
+    element: el,
+    attachTo(button: HTMLElement): void {
+      const cluster = document.createElement('div');
+      cluster.className = 'export-cluster';
+      const parent = button.parentNode;
+      if (parent) {
+        parent.insertBefore(cluster, button);
+      }
+      cluster.appendChild(button);
+      cluster.appendChild(el);
+    },
+    update(details: VideoDetails | null): void {
+      if (!details) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+      }
+      const ms = estimateExportTimeForVideo(details);
+      if (ms <= 0) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+      }
+      el.style.display = 'block';
+      el.textContent = `Est. ${formatEta(ms)}`;
+    },
+  };
+}
