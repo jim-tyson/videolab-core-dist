@@ -11,9 +11,13 @@ import { renderTrimScenario } from './scenarios/trim';
 import { renderOverlayScenario } from './scenarios/imageOverlay';
 import { renderVideoOverlayScenario } from './scenarios/videoOverlay';
 import { renderAudioScenario } from './scenarios/audio';
+import { renderReverseScenario } from './scenarios/reverse';
 import { renderStitchScenario } from './scenarios/stitch';
+import { renderSplitScenario } from './scenarios/split';
+import { renderSpeedScenario } from './scenarios/speed';
 import { renderTransitionsScenario } from './scenarios/transitions';
 import { renderTitlesScenario } from './scenarios/titles';
+import { renderTextScenario } from './scenarios/text';
 import { renderBleepsScenario } from './scenarios/bleeps';
 import { renderFiltersScenario } from './scenarios/filters';
 import { renderFreezeScenario } from './scenarios/freeze';
@@ -25,9 +29,13 @@ import trimSource from './scenarios/trim.ts?raw';
 import imageOverlaySource from './scenarios/imageOverlay.ts?raw';
 import videoOverlaySource from './scenarios/videoOverlay.ts?raw';
 import audioSource from './scenarios/audio.ts?raw';
+import reverseSource from './scenarios/reverse.ts?raw';
 import stitchSource from './scenarios/stitch.ts?raw';
+import splitSource from './scenarios/split.ts?raw';
+import speedSource from './scenarios/speed.ts?raw';
 import transitionsSource from './scenarios/transitions.ts?raw';
 import titlesSource from './scenarios/titles.ts?raw';
+import textSource from './scenarios/text.ts?raw';
 import bleepsSource from './scenarios/bleeps.ts?raw';
 import filtersSource from './scenarios/filters.ts?raw';
 import freezeSource from './scenarios/freeze.ts?raw';
@@ -54,18 +62,22 @@ type Scenario = {
 };
 
 const scenarios: Scenario[] = [
-  { id: 'bleeps', label: 'Bleeps', render: renderBleepsScenario, source: bleepsSource },
+  { id: 'bleeps', label: 'Bleep audio', render: renderBleepsScenario, source: bleepsSource },
   { id: 'extract-audio', label: 'Extract audio', render: renderExtractAudioScenario, source: extractAudioSource },
   { id: 'extract', label: 'Extract frames', render: renderExtractScenario, source: extractSource },
   { id: 'filters', label: 'Filters', render: renderFiltersScenario, source: filtersSource },
   { id: 'freeze', label: 'Freeze frame', render: renderFreezeScenario, source: freezeSource },
   { id: 'overlay', label: 'Image overlay', render: renderOverlayScenario, source: imageOverlaySource },
   { id: 'audio', label: 'Replace audio', render: renderAudioScenario, source: audioSource },
+  { id: 'reverse', label: 'Reverse', render: renderReverseScenario, source: reverseSource },
+  { id: 'speed', label: 'Speed change', render: renderSpeedScenario, source: speedSource },
+  { id: 'split', label: 'Split', render: renderSplitScenario, source: splitSource },
+  { id: 'stitch', label: 'Stitch videos', render: renderStitchScenario, source: stitchSource },
+  { id: 'text', label: 'Text', render: renderTextScenario, source: textSource },
   { id: 'titles', label: 'Titles', render: renderTitlesScenario, source: titlesSource },
   { id: 'transitions', label: 'Transitions', render: renderTransitionsScenario, source: transitionsSource },
-  { id: 'trim', label: 'Trim video', render: renderTrimScenario, source: trimSource },
+  { id: 'trim', label: 'Trim', render: renderTrimScenario, source: trimSource },
   { id: 'video-overlay', label: 'Video overlay', render: renderVideoOverlayScenario, source: videoOverlaySource },
-  { id: 'stitch', label: 'Video stitching', render: renderStitchScenario, source: stitchSource },
 ];
 
 type Doc = {

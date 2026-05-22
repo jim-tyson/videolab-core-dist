@@ -74,3 +74,43 @@ export function outputFileNameFor(
 ): string {
   return `${hint}.${outputExtensionFor(composer)}`;
 }
+
+/**
+ * Stitch a list of previously-exported blobs into a single video by
+ * loading each one back through the demuxer and concatenating them on a
+ * new timeline. Returns the resulting blob and a suggested filename.
+ *
+ * Used by multi-segment scenarios when the user enables "Stitch output".
+ */
+export async function stitchExportedBlobs(
+  blobs: { blob: Blob; fileName: string }[],
+  outputHint: string,
+  onExportProgress?: (p: ExportProgress) => void
+): Promise<{ blob: Blob; fileName: string }> {
+  if (blobs.length === 0) {
+    throw new Error('No segments to stitch.');
+  }
+
+  const composer = new VideolabComposer(`${outputHint} (stitched)`);
+  let cursor = 0;
+
+  for (const { blob, fileName } of blobs) {
+    const mimeType = blob.type || 'video/mp4';
+    const file = new File([blob], fileName, { type: mimeType });
+    const details = await loadVideoMetadata(file);
+    composer.addVideoMedia(
+      file.name,
+      file.size,
+      cursor,
+      details.duration,
+      details,
+      file,
+      mimeType
+    );
+    cursor += details.duration;
+  }
+
+  const out = await runExport(composer, onExportProgress);
+  const fileName = outputFileNameFor(composer, outputHint);
+  return { blob: out, fileName };
+}

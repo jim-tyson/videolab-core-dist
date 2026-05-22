@@ -7,17 +7,70 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
   downloadBlob,
   outputFileNameFor,
   runExport,
 } from '../util';
 
+/** Overlay box size as a percentage of the video frame. */
+const OVERLAY_WIDTH_PCT = 30;
+const OVERLAY_HEIGHT_PCT = 30;
+/** Padding from the video edge as a percentage of the video frame. */
+const EDGE_PAD_PCT = 5;
+
+type Position =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'middle-left'
+  | 'middle-center'
+  | 'middle-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+const POSITION_OPTIONS: { id: Position; label: string }[] = [
+  { id: 'top-left',      label: 'Top left' },
+  { id: 'top-center',    label: 'Top center' },
+  { id: 'top-right',     label: 'Top right' },
+  { id: 'middle-left',   label: 'Middle left' },
+  { id: 'middle-center', label: 'Middle center' },
+  { id: 'middle-right',  label: 'Middle right' },
+  { id: 'bottom-left',   label: 'Bottom left' },
+  { id: 'bottom-center', label: 'Bottom center' },
+  { id: 'bottom-right',  label: 'Bottom right' },
+];
+
+function positionToXY(p: Position): { x: number; y: number } {
+  const leftX = EDGE_PAD_PCT;
+  const centerX = (100 - OVERLAY_WIDTH_PCT) / 2;
+  const rightX = 100 - OVERLAY_WIDTH_PCT - EDGE_PAD_PCT;
+  const topY = EDGE_PAD_PCT;
+  const middleY = (100 - OVERLAY_HEIGHT_PCT) / 2;
+  const bottomY = 100 - OVERLAY_HEIGHT_PCT - EDGE_PAD_PCT;
+
+  const [v, h] = p.split('-') as [string, string];
+  const x = h === 'left' ? leftX : h === 'right' ? rightX : centerX;
+  const y = v === 'top' ? topY : v === 'bottom' ? bottomY : middleY;
+  return { x, y };
+}
+
+function buildPositionOptions(selected: Position): string {
+  return POSITION_OPTIONS.map(
+    (p) =>
+      `<option value="${p.id}"${p.id === selected ? ' selected' : ''}>${p.label}</option>`
+  ).join('');
+}
+
 export function renderOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
-      Composites an image centered on the video, starting at the halfway
-      point and continuing to the end.
+      Composites an image on top of the video. Pick a corner or edge
+      position, and use the range slider to choose when the overlay
+      appears. By default the overlay covers the second half of the
+      video.
     </p>
 
     <div id="ov-video-host"></div>
@@ -27,6 +80,13 @@ export function renderOverlayScenario(host: HTMLElement): void {
       <input type="file" id="ov-image" accept="image/*" />
       <div class="file-name" id="ov-image-meta">No image loaded.</div>
     </div>
+
+    <div class="field">
+      <label for="ov-position">Position</label>
+      <select id="ov-position">${buildPositionOptions('bottom-right')}</select>
+    </div>
+
+    <div id="ov-range-host"></div>
 
     <button class="action" id="ov-export" disabled>Export with overlay</button>
   `;
@@ -42,7 +102,13 @@ export function renderOverlayScenario(host: HTMLElement): void {
 
   const imageInput = host.querySelector<HTMLInputElement>('#ov-image')!;
   const imageMeta = host.querySelector<HTMLDivElement>('#ov-image-meta')!;
+  const positionSelect = host.querySelector<HTMLSelectElement>('#ov-position')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ov-export')!;
+
+  const range = createTimeRangeSlider({
+    label: 'Overlay visible range',
+  });
+  host.querySelector<HTMLDivElement>('#ov-range-host')!.replaceWith(range.element);
 
   function refreshButton(): void {
     exportBtn.disabled = !(videoFile && videoDetails && imageFile);
@@ -54,6 +120,13 @@ export function renderOverlayScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       videoFile = f;
       videoDetails = d;
+      if (f && d) {
+        range.setDuration(d.duration);
+        // Default: overlay covers the second half of the video.
+        range.setRange(Math.floor(d.duration / 2), d.duration);
+      } else {
+        range.setDuration(0);
+      }
       refreshButton();
     },
   });
@@ -93,19 +166,20 @@ export function renderOverlayScenario(host: HTMLElement): void {
         videoFile.type || 'video/mp4'
       );
 
-      const halfway = Math.floor(videoDetails.duration / 2);
-      const overlayDurationMs = videoDetails.duration - halfway;
-      // Add the image overlay starting halfway through the video.
+      const overlayStartMs = range.startMs;
+      const overlayDurationMs = Math.max(0, range.endMs - range.startMs);
+      const { x, y } = positionToXY(positionSelect.value as Position);
+
       composer.addImageMedia(
         imageFile.name,
         imageFile.size,
         imageFile,
-        halfway,
+        overlayStartMs,
         overlayDurationMs,
-        /* x */ 25,
-        /* y */ 25,
-        /* width */ 50,
-        /* height */ 50,
+        x,
+        y,
+        OVERLAY_WIDTH_PCT,
+        OVERLAY_HEIGHT_PCT,
         /* zIndex */ 1,
         imageFile.type || 'image/png'
       );
@@ -126,3 +200,4 @@ export function renderOverlayScenario(host: HTMLElement): void {
     }
   });
 }
+

@@ -20,6 +20,8 @@ export interface TimeRangeSlider {
   readonly endMs: number;
   /** Update the maximum duration and reset start=0, end=durationMs. */
   setDuration(durationMs: number): void;
+  /** Set the current start/end values without changing the duration. */
+  setRange(startMs: number, endMs: number): void;
   /** Disable/enable both handles. */
   setDisabled(disabled: boolean): void;
 }
@@ -159,6 +161,17 @@ export function createTimeRangeSlider(
       endMs = d;
       updateFill();
       updateReadouts();
+    },
+    setRange(s: number, e: number): void {
+      const clampedStart = Math.max(0, Math.min(s, durationMs));
+      const clampedEnd = Math.max(clampedStart + minGap, Math.min(e, durationMs));
+      startMs = clampedStart;
+      endMs = clampedEnd;
+      minInput.value = String(startMs);
+      maxInput.value = String(endMs);
+      updateFill();
+      updateReadouts();
+      emit();
     },
     setDisabled(disabled: boolean): void {
       minInput.disabled = disabled;

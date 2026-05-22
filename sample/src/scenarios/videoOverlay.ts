@@ -1,9 +1,10 @@
 /**
  * Scenario 7 — Video overlay (picture-in-picture).
  *
- * Takes a single video and overlays the same clip on top of itself,
- * centered and half-sized. The overlay starts 1 second into the base
- * video and ends 1 second before the base ends.
+ * Composites a second video on top of a base video. The user picks a
+ * base video and an overlay video, chooses where on the base timeline
+ * the overlay appears (dual-head range slider), and picks an anchor
+ * position from a 3x3 grid (top/middle/bottom × left/center/right).
  */
 
 import { VideolabComposer } from '@videolab/core';
@@ -11,6 +12,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createTimeRangeSlider } from '../components/timeRangeSlider';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -19,19 +21,73 @@ import {
 
 const OVERLAY_HEAD_MARGIN_MS = 1000;
 const OVERLAY_TAIL_MARGIN_MS = 1000;
+/** Overlay box size as a percentage of the base video frame. */
 const OVERLAY_SIZE_PCT = 25;
-const OVERLAY_MARGIN_PX = 20;
+/** Padding from the base video edge as a percentage of the frame. */
+const EDGE_PAD_PCT = 5;
+
+type Position =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'middle-left'
+  | 'middle-center'
+  | 'middle-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+const POSITION_OPTIONS: { id: Position; label: string }[] = [
+  { id: 'top-left',      label: 'Top left' },
+  { id: 'top-center',    label: 'Top center' },
+  { id: 'top-right',     label: 'Top right' },
+  { id: 'middle-left',   label: 'Middle left' },
+  { id: 'middle-center', label: 'Middle center' },
+  { id: 'middle-right',  label: 'Middle right' },
+  { id: 'bottom-left',   label: 'Bottom left' },
+  { id: 'bottom-center', label: 'Bottom center' },
+  { id: 'bottom-right',  label: 'Bottom right' },
+];
+
+function positionToXY(p: Position): { x: number; y: number } {
+  const leftX = EDGE_PAD_PCT;
+  const centerX = (100 - OVERLAY_SIZE_PCT) / 2;
+  const rightX = 100 - OVERLAY_SIZE_PCT - EDGE_PAD_PCT;
+  const topY = EDGE_PAD_PCT;
+  const middleY = (100 - OVERLAY_SIZE_PCT) / 2;
+  const bottomY = 100 - OVERLAY_SIZE_PCT - EDGE_PAD_PCT;
+
+  const [v, h] = p.split('-') as [string, string];
+  const x = h === 'left' ? leftX : h === 'right' ? rightX : centerX;
+  const y = v === 'top' ? topY : v === 'bottom' ? bottomY : middleY;
+  return { x, y };
+}
+
+function buildPositionOptions(selected: Position): string {
+  return POSITION_OPTIONS.map(
+    (p) =>
+      `<option value="${p.id}"${p.id === selected ? ' selected' : ''}>${p.label}</option>`
+  ).join('');
+}
 
 export function renderVideoOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
-      Overlays the same video on top of itself in the top-left corner with
-      a ${OVERLAY_MARGIN_PX}px margin, at ${OVERLAY_SIZE_PCT}% of the base
-      video's size. The overlay starts ${OVERLAY_HEAD_MARGIN_MS / 1000}s in
-      and ends ${OVERLAY_TAIL_MARGIN_MS / 1000}s before the base video ends.
+      Composites a second video on top of a base video. Pick a base
+      video and an overlay video, choose a corner or edge position,
+      and use the range slider to choose when the overlay appears.
+      The overlay is sized to ${OVERLAY_SIZE_PCT}% of the base video.
     </p>
 
-    <div id="vov-picker-host"></div>
+    <div id="vov-base-host"></div>
+    <div id="vov-overlay-host"></div>
+
+    <div class="field">
+      <label for="vov-position">Position</label>
+      <select id="vov-position">${buildPositionOptions('top-left')}</select>
+    </div>
+
+    <div id="vov-range-host"></div>
 
     <button class="action" id="vov-export" disabled>Export with video overlay</button>
   `;
@@ -41,30 +97,56 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
   host.appendChild(statusBar.element);
   host.appendChild(debugLog.element);
 
-  let file: File | null = null;
-  let details: VideoDetails | null = null;
+  let baseFile: File | null = null;
+  let baseDetails: VideoDetails | null = null;
+  let overlayFile: File | null = null;
+  let overlayDetails: VideoDetails | null = null;
 
+  const positionSelect = host.querySelector<HTMLSelectElement>('#vov-position')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#vov-export')!;
 
-  const picker = createVideoPicker({
-    label: 'Video file',
-    idPrefix: 'vov',
+  const range = createTimeRangeSlider({
+    label: 'Overlay visible range (base timeline)',
+  });
+  host.querySelector<HTMLDivElement>('#vov-range-host')!.replaceWith(range.element);
+
+  function refreshButton(): void {
+    exportBtn.disabled = !(baseFile && baseDetails && overlayFile && overlayDetails);
+  }
+
+  const basePicker = createVideoPicker({
+    label: 'Base video',
+    idPrefix: 'vov-base',
     onChange: ({ file: f, details: d }) => {
-      file = f;
-      details = d;
+      baseFile = f;
+      baseDetails = d;
       if (f && d) {
-        const tooShort =
-          d.duration <= OVERLAY_HEAD_MARGIN_MS + OVERLAY_TAIL_MARGIN_MS;
-        exportBtn.disabled = tooShort;
+        range.setDuration(d.duration);
+        // Default: overlay starts 1s in, ends 1s before the base ends.
+        const start = Math.min(OVERLAY_HEAD_MARGIN_MS, Math.max(0, d.duration - 100));
+        const end = Math.max(start + 100, d.duration - OVERLAY_TAIL_MARGIN_MS);
+        range.setRange(start, end);
       } else {
-        exportBtn.disabled = true;
+        range.setDuration(0);
       }
+      refreshButton();
     },
   });
-  host.querySelector<HTMLDivElement>('#vov-picker-host')!.replaceWith(picker.element);
+  host.querySelector<HTMLDivElement>('#vov-base-host')!.replaceWith(basePicker.element);
+
+  const overlayPicker = createVideoPicker({
+    label: 'Overlay video',
+    idPrefix: 'vov-ov',
+    onChange: ({ file: f, details: d }) => {
+      overlayFile = f;
+      overlayDetails = d;
+      refreshButton();
+    },
+  });
+  host.querySelector<HTMLDivElement>('#vov-overlay-host')!.replaceWith(overlayPicker.element);
 
   exportBtn.addEventListener('click', async () => {
-    if (!file || !details) return;
+    if (!baseFile || !baseDetails || !overlayFile || !overlayDetails) return;
     exportBtn.disabled = true;
     debugLog.start();
     statusBar.setStatus('Building composition…');
@@ -76,44 +158,36 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
 
       // Base video: full length, starting at time 0.
       composer.addVideoMedia(
-        file.name,
-        file.size,
+        baseFile.name,
+        baseFile.size,
         0,
-        details.duration,
-        details,
-        file,
-        file.type || 'video/mp4'
+        baseDetails.duration,
+        baseDetails,
+        baseFile,
+        baseFile.type || 'video/mp4'
       );
 
-      // Overlay: same video, 1s in, ending 1s before the base ends.
-      const startTimeMs = OVERLAY_HEAD_MARGIN_MS;
-      const overlayDurationMs =
-        details.duration - OVERLAY_HEAD_MARGIN_MS - OVERLAY_TAIL_MARGIN_MS;
+      const startTimeMs = range.startMs;
+      // The overlay can't be longer than its own source duration.
+      const requestedMs = Math.max(0, range.endMs - range.startMs);
+      const overlayDurationMs = Math.min(requestedMs, overlayDetails.duration);
+      const { x, y } = positionToXY(positionSelect.value as Position);
 
       const overlayGuid = composer.addVideoMedia(
-        file.name,
-        file.size,
+        overlayFile.name,
+        overlayFile.size,
         startTimeMs,
         overlayDurationMs,
-        details,
-        file,
-        file.type || 'video/mp4'
+        overlayDetails,
+        overlayFile,
+        overlayFile.type || 'video/mp4'
       );
 
-      // Top-left corner with a 20px margin, sized to 1/4 of the base
-      // video's dimensions. Overlay coords are percentages of the base
-      // video's pixel dimensions, so convert the px margin accordingly.
-      const baseWidth = details.videoWidth ?? 1;
-      const baseHeight = details.videoHeight ?? 1;
-      const overlayXPct = (OVERLAY_MARGIN_PX / baseWidth) * 100;
-      const overlayYPct = (OVERLAY_MARGIN_PX / baseHeight) * 100;
-
       composer.updateMedia(overlayGuid, {
-        overlayX: overlayXPct,
-        overlayY: overlayYPct,
+        overlayX: x,
+        overlayY: y,
         overlayWidth: OVERLAY_SIZE_PCT,
         overlayHeight: OVERLAY_SIZE_PCT,
-        videoAudioVolume: 0,
       });
 
       statusBar.setProgress(0, 'Exporting');
