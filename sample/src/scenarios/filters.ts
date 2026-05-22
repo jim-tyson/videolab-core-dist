@@ -35,7 +35,8 @@ const FILTER_OPTIONS: Array<{ value: VideoFilterType; label: string }> = [
 export function renderFiltersScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
-      Applies a single video filter to the source and re-exports.
+      Applies one or more video filters to the source and re-exports.
+      Selected filters are applied in the order shown below.
     </p>
   `;
 
@@ -56,19 +57,26 @@ export function renderFiltersScenario(host: HTMLElement): void {
   const filterField = document.createElement('div');
   filterField.className = 'field';
   filterField.innerHTML = `
-    <label for="flt-select">Filter</label>
-    <select id="flt-select">
+    <label>Filters (select one or more)</label>
+    <div id="flt-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 12px; margin-top: 4px;">
       ${FILTER_OPTIONS.map(
-        (o) => `<option value="${o.value}">${o.label}</option>`
+        (o) => `
+          <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
+            <input type="checkbox" class="flt-check" value="${o.value}" />
+            <span>${o.label}</span>
+          </label>
+        `
       ).join('')}
-    </select>
+    </div>
   `;
   host.appendChild(filterField);
-  const filterSelect = filterField.querySelector<HTMLSelectElement>('#flt-select')!;
+  const filterChecks = Array.from(
+    filterField.querySelectorAll<HTMLInputElement>('input.flt-check')
+  );
 
   const exportBtn = document.createElement('button');
   exportBtn.className = 'action';
-  exportBtn.textContent = 'Export with filter';
+  exportBtn.textContent = 'Export with filters';
   exportBtn.disabled = true;
   host.appendChild(exportBtn);
 
@@ -79,6 +87,13 @@ export function renderFiltersScenario(host: HTMLElement): void {
 
   exportBtn.addEventListener('click', async () => {
     if (!videoFile || !videoDetails) return;
+    const selectedFilters = filterChecks
+      .filter((c) => c.checked)
+      .map((c) => c.value as VideoFilterType);
+    if (selectedFilters.length === 0) {
+      statusBar.setError('Select at least one filter.');
+      return;
+    }
     exportBtn.disabled = true;
     debugLog.start();
     statusBar.setStatus('Building composition…');
@@ -97,9 +112,9 @@ export function renderFiltersScenario(host: HTMLElement): void {
         videoFile,
         videoFile.type || 'video/mp4'
       );
-      // Apply the selected visual filter to the video.
+      // Apply the selected visual filters (in checkbox order).
       composer.updateMedia(videoGuid, {
-        filters: [filterSelect.value as VideoFilterType],
+        filters: selectedFilters,
       });
 
       statusBar.setProgress(0, 'Exporting');
