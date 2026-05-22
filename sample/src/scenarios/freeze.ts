@@ -15,6 +15,7 @@ import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createSlider } from '../components/slider';
+import { createExportEstimate } from '../components/exportEstimate';
 import {
   downloadBlob,
   formatMs,
@@ -76,6 +77,7 @@ export function renderFreezeScenario(host: HTMLElement): void {
     onChange: ({ file, details }) => {
       videoFile = file;
       videoDetails = details;
+      exportEstimate.update(details);
       if (details) {
         startSlider.setRange(0, Math.max(0, details.duration - 100), 100);
         startSlider.setValue(Math.floor(details.duration / 2));
@@ -114,6 +116,9 @@ export function renderFreezeScenario(host: HTMLElement): void {
   exportBtn.textContent = 'Export with freeze';
   exportBtn.disabled = true;
   host.appendChild(exportBtn);
+
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const statusBar = createStatusBar();
   const debugLog = createDebugLog();
@@ -210,8 +215,10 @@ export function renderFreezeScenario(host: HTMLElement): void {
       }
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'frozen');

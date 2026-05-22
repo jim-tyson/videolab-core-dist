@@ -3855,6 +3855,49 @@ declare function runExport(composer: VideolabComposer, options?: RunExportOption
  * will apply. Useful for naming the output file before the export completes.
  */
 declare function outputExtensionFor(composer: VideolabComposer): 'mp4' | 'webm';
+interface EstimateExportTimeOptions {
+    /** Override export width (defaults to first video asset's width). */
+    width?: number;
+    /** Override export height (defaults to first video asset's height). */
+    height?: number;
+}
+/**
+ * Estimate the wall-clock time (in milliseconds) it will take to export the
+ * given composer. Uses the same resolution and output-format resolution as
+ * `runExport`, then delegates to `estimateProcessingTime`. Returns 0 when the
+ * composer has no exportable video segments.
+ *
+ * Intended for UIs that want to show "this will take about N seconds" before
+ * the export starts. The estimate is best-effort.
+ */
+declare function estimateExportTime(composer: VideolabComposer, options?: EstimateExportTimeOptions): number;
+interface EstimateExportTimeForVideoOptions {
+    /**
+     * Whether the export will transcode (defaults to true, which is the
+     * worst-case for the estimate). Set false only when you know the export
+     * will be a pure passthrough of the source.
+     */
+    willTranscode?: boolean;
+    /** Whether the export will composite overlays (image/title/frame). */
+    hasOverlays?: boolean;
+    /** Whether the export will apply video filters. */
+    hasFilters?: boolean;
+    /** Override the export width (defaults to the source video width). */
+    width?: number;
+    /** Override the export height (defaults to the source video height). */
+    height?: number;
+    /** Override the duration to estimate (defaults to the source duration). */
+    durationMs?: number;
+}
+/**
+ * Estimate the wall-clock export time (in milliseconds) for a single
+ * source video, given just its `VideoDetails`. Useful for hosts that want
+ * to show an estimate as soon as the user picks a file, before any
+ * composer has been built. The estimate assumes transcoding by default
+ * (the typical case); pass `willTranscode: false` for passthrough-only
+ * exports.
+ */
+declare function estimateExportTimeForVideo(details: VideoDetails, options?: EstimateExportTimeForVideoOptions): number;
 
 /**
  * builds available resolution presets for a given source width/height.
@@ -4069,4 +4112,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };

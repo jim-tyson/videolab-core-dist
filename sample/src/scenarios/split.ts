@@ -12,6 +12,7 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
 import { createSlider } from '../components/slider';
 import {
   downloadBlob,
@@ -47,6 +48,8 @@ export function renderSplitScenario(host: HTMLElement): void {
   let details: VideoDetails | null = null;
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#split-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
 
   const splitSlider = createSlider({
     label: 'Split point',
@@ -65,6 +68,7 @@ export function renderSplitScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      exportEstimate.update(d);
       if (f && d) {
         splitSlider.setRange(0, d.duration, 100);
         splitSlider.setValue(Math.floor(d.duration / 2));
@@ -106,11 +110,13 @@ export function renderSplitScenario(host: HTMLElement): void {
       durationMs,
     });
 
-    const blob = await runExport(composer, (p) =>
-      statusBar.setProgress(
-        p.percentage,
-        `Exporting ${partLabel} (${partIndex}/${totalParts}) - segment ${p.currentSegment}/${p.totalSegments}`
-      )
+    const blob = await runExport(
+      composer,
+      (p) =>
+        statusBar.setProgress(
+          p.percentage,
+          `Exporting ${partLabel} (${partIndex}/${totalParts}) - segment ${p.currentSegment}/${p.totalSegments}`
+        )
     );
     const fileName = outputFileNameFor(composer, partLabel);
     return { blob, fileName };

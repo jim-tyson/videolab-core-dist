@@ -56,8 +56,8 @@ export function createStatusBar(): StatusBar {
       progressWrap.style.display = 'block';
       progressFill.style.width = `${clamped}%`;
       text.textContent = message
-        ? `${message} — ${clamped}%`
-        : `Exporting… ${clamped}%`;
+        ? `${message} - ${clamped}%`
+        : `Exporting... ${clamped}%`;
     },
     setError(message: string): void {
       wrapper.style.display = 'block';

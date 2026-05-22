@@ -7,6 +7,9 @@ import type { VideoDetails } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
+import { createExportEstimate } from '../components/exportEstimate';
+import { estimateExportTimeForVideo } from '@videolab/core';
+import { formatEta } from '../util';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -41,9 +44,34 @@ export function renderStitchScenario(host: HTMLElement): void {
   ];
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#st-export')!;
+  const exportEstimate = createExportEstimate();
+  exportEstimate.attachTo(exportBtn);
+
+  function refreshEstimate(): void {
+    let totalMs = 0;
+    let combined: VideoDetails | null = null;
+    for (const s of slots) {
+      if (s.details) {
+        totalMs += s.details.duration;
+        if (!combined) combined = s.details;
+      }
+    }
+    if (!combined || totalMs <= 0) {
+      exportEstimate.update(null);
+      return;
+    }
+    const ms = estimateExportTimeForVideo({ ...combined, duration: totalMs });
+    if (ms > 0) {
+      exportEstimate.element.style.display = 'block';
+      exportEstimate.element.textContent = `Est. ${formatEta(ms)}`;
+    } else {
+      exportEstimate.update(null);
+    }
+  }
 
   function refreshButton(): void {
     exportBtn.disabled = !slots.every((s) => s.file && s.details);
+    refreshEstimate();
   }
 
   function wireSlot(index: 0 | 1): void {
@@ -91,8 +119,10 @@ export function renderStitchScenario(host: HTMLElement): void {
       }
 
       statusBar.setProgress(0, 'Exporting');
-      const blob = await runExport(composer, (p) =>
-        statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
+      const blob = await runExport(
+        composer,
+        (p) =>
+          statusBar.setProgress(p.percentage, `Exporting segment ${p.currentSegment}/${p.totalSegments}`)
       );
 
       const fileName = outputFileNameFor(composer, 'stitched');
