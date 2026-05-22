@@ -58,23 +58,23 @@ export function renderTransitionsScenario(host: HTMLElement): void {
 
     <div class="field">
       <label for="tr-start">Start transition</label>
-      <div class="transition-row">
+      <div class="range-row">
         <select id="tr-start">${buildOptions(START_TRANSITIONS)}</select>
         <input type="range" id="tr-start-duration"
           min="${MIN_TRANSITION_DURATION_MS}" max="${MAX_TRANSITION_DURATION_MS}"
           step="250" value="${DEFAULT_TRANSITION_DURATION_MS}" />
-        <span class="range-value" id="tr-start-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
+        <span class="value" id="tr-start-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
       </div>
     </div>
 
     <div class="field">
       <label for="tr-end">End transition</label>
-      <div class="transition-row">
+      <div class="range-row">
         <select id="tr-end">${buildOptions(END_TRANSITIONS)}</select>
         <input type="range" id="tr-end-duration"
           min="${MIN_TRANSITION_DURATION_MS}" max="${MAX_TRANSITION_DURATION_MS}"
           step="250" value="${DEFAULT_TRANSITION_DURATION_MS}" />
-        <span class="range-value" id="tr-end-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
+        <span class="value" id="tr-end-duration-value">${(DEFAULT_TRANSITION_DURATION_MS / 1000).toFixed(2)}s</span>
       </div>
     </div>
 
@@ -106,11 +106,25 @@ export function renderTransitionsScenario(host: HTMLElement): void {
       Math.max(MIN_TRANSITION_DURATION_MS, parsed)
     );
   };
+  // Mirror the createSlider component's progress-fill behavior so these
+  // inline range inputs share the same visual treatment as standalone
+  // sliders elsewhere in the sample.
+  const updateProgress = (input: HTMLInputElement): void => {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const span = max - min;
+    const pct = span > 0 ? ((Number(input.value) - min) / span) * 100 : 0;
+    input.style.setProperty('--progress', `${pct}%`);
+  };
+  updateProgress(startDuration);
+  updateProgress(endDuration);
   startDuration.addEventListener('input', () => {
     startDurationValue.textContent = formatSeconds(clampDuration(startDuration.value));
+    updateProgress(startDuration);
   });
   endDuration.addEventListener('input', () => {
     endDurationValue.textContent = formatSeconds(clampDuration(endDuration.value));
+    updateProgress(endDuration);
   });
 
   const picker = createVideoPicker({

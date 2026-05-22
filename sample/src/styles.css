@@ -144,37 +144,18 @@ button.action:disabled {
 
 .range-row input[type='range'] {
   flex: 1;
+  min-width: 120px;
+}
+
+.range-row select {
+  flex: 0 0 auto;
+  min-width: 180px;
 }
 
 .range-row .value {
   width: 80px;
   text-align: right;
   font-family: monospace;
-  font-size: 12px;
-  color: #9cdcfe;
-}
-
-.transition-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.transition-row select {
-  flex: 0 0 auto;
-  min-width: 180px;
-}
-
-.transition-row input[type='range'] {
-  flex: 1;
-  min-width: 120px;
-}
-
-.transition-row .range-value {
-  flex: 0 0 auto;
-  width: 56px;
-  text-align: right;
-  font-family: 'Cascadia Mono', Consolas, monospace;
   font-size: 12px;
   color: #9cdcfe;
 }
