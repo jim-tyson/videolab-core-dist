@@ -3121,6 +3121,7 @@ interface ExtractedAudio {
     duration: number;
     sampleRate: number;
     channels: number;
+    isRanged: boolean;
 }
 /**
  * extract audio from video and convert to WAV format
