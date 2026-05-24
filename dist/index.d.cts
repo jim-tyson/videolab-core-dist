@@ -2441,6 +2441,14 @@ interface AudioProcessingOptions {
     onProgress?: AudioProgressCallback;
     sourceAudioVolume?: number;
     muteSourceAudio?: boolean;
+    /**
+     * when false, disables the "audio is unmodified, skip processing" passthrough
+     * shortcut. callers should set this to false when the video is being
+     * transcoded (i.e. not passthrough), because the exporter only mux-copies
+     * source audio frames when both audio and video are in passthrough mode.
+     * defaults to true (passthrough allowed when audio itself is unmodified).
+     */
+    videoPassthrough?: boolean;
 }
 interface ProcessedAudioChunk {
     data: Uint8Array;
@@ -3161,8 +3169,31 @@ declare class AudioExtractionService {
      * exported file includes each video's source audio. Failures are
      * non-fatal: a video whose audio cannot be decoded simply exports without
      * audio. Returns the number of items that had audio attached.
+     *
+     * When `outputHints` is provided, the method conservatively skips
+     * extraction for any video item the exporter will mux-copy via passthrough
+     * (the source AAC frames are used directly, so the WAV would just be
+     * wasted CPU and memory). Omit `outputHints` to force extraction for every
+     * eligible video item.
      */
-    static attachSourceAudioForAll(composer: VideolabComposer): Promise<number>;
+    static attachSourceAudioForAll(composer: VideolabComposer, outputHints?: {
+        width?: number;
+        height?: number;
+        outputCodec?: string;
+        containerFormat?: 'mp4' | 'webm';
+    }): Promise<number>;
+    /**
+     * Predicate: returns true when `videoItem` will almost certainly be
+     * mux-copied via passthrough during export, which means the exporter will
+     * grab AAC frames directly from the source demuxer and a separate WAV
+     * extraction would be unused work.
+     *
+     * Mirrors the conservative subset of `VideoExporter.canPassthrough` and
+     * the audio processor's "isAudioUnmodified" gate. Returns false on any
+     * doubt: if this predicate is wrong, the export proceeds as if no audio
+     * was attached and the output is silent, so be strict.
+     */
+    private static willLikelyPassthrough;
 }
 
 /**
@@ -3539,6 +3570,9 @@ declare class VideoExporter {
     /**
      * process audio from all sources
      * @param actualVideoDurationMs - actual video duration from processed frames (after keyframe snapping)
+     * @param videoPassthrough - whether the video is in passthrough mode; when false, the audio
+     *   processor must always mix (the exporter only mux-copies source audio when both video and
+     *   audio are passthrough).
      */
     private processAudio;
     private generateGapFrames;
