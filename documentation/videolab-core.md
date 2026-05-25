@@ -18,15 +18,16 @@
 6. [Core types reference](#core-types-reference)
 7. [Demuxers](#demuxers)
 8. [Muxers](#muxers)
-9. [Codec services](#codec-services)
-10. [Frame pipeline](#frame-pipeline)
-11. [Audio pipeline](#audio-pipeline)
-12. [Export pipeline](#export-pipeline)
-13. [Utilities](#utilities)
-14. [Internal logger](#internal-logger)
-15. [Serialization](#serialization)
-16. [Sample application](#sample-application)
-17. [Full public export surface](#full-public-export-surface)
+9. [Remux](#remux)
+10. [Codec services](#codec-services)
+11. [Frame pipeline](#frame-pipeline)
+12. [Audio pipeline](#audio-pipeline)
+13. [Export pipeline](#export-pipeline)
+14. [Utilities](#utilities)
+15. [Internal logger](#internal-logger)
+16. [Serialization](#serialization)
+17. [Sample application](#sample-application)
+18. [Full public export surface](#full-public-export-surface)
 
 ---
 
@@ -854,6 +855,102 @@ Most hosts feed muxers via `VideoExporter` rather than calling `addFrame` direct
 
 ---
 
+## Remux
+
+The remuxer rewrites an MKV/MOV source into an MP4 or WebM container without re-encoding when the contained codecs allow it. It is purely container-level work: no decode, no encode. Use it any time you have an MKV/MOV but need MP4/WebM (e.g. for `<video>` playback, `captureStream()`-based pipelines, MSE buffering, or generic file conversion).
+
+```ts
+import { probeRemuxStrategy, remuxFile } from '@videolab/core';
+
+// 1. Probe - cheap, only reads container metadata
+const strategy = await probeRemuxStrategy(file);
+// strategy.kind === 'native'      -> file is already mp4/m4v/webm, use as-is
+// strategy.kind === 'remux-mp4'   -> can be remuxed to mp4 in one pass
+// strategy.kind === 'remux-webm'  -> can be remuxed to webm in one pass
+// strategy.kind === 'transcode'   -> no fast path, run the full export pipeline
+
+// 2. Remux - returns null if the file is not remuxable
+const result = await remuxFile(file, {
+  onProgress: (pct) => console.log(`remux progress: ${pct}%`),
+});
+
+if (result) {
+  videoEl.src = URL.createObjectURL(result.blob);
+} else {
+  // fall back to runExport() / VideoTranscoder
+}
+```
+
+### Routing rules
+
+| Source container | Source video | Source audio | Output |
+| --- | --- | --- | --- |
+| `.mp4`, `.m4v`, `.webm` | any | any | `native` (no work) |
+| `.mkv`, `.mka`, `.mks` | H.264 | AAC, Opus, none | `remux-mp4` |
+| `.mov`, `.qt` | H.264 | AAC, Opus, none | `remux-mp4` |
+| `.mkv`, `.mka`, `.mks` | VP8, VP9, AV1 | Opus, Vorbis, none | `remux-webm` |
+| anything else | (any other codec combo) | | `transcode` |
+
+Pass `requireBrowserPlayback: true` to additionally gate the probe on `HTMLVideoElement.canPlayType()` for the chosen container/codec pair. Use this when the output is destined for direct `<video>` playback or `captureStream()` based pipelines.
+
+```ts
+const strategy = await probeRemuxStrategy(file, { requireBrowserPlayback: true });
+const result   = await remuxFile(file, { requireBrowserPlayback: true });
+```
+
+### Types
+
+```ts
+type RemuxStrategy =
+  | { kind: 'native' }
+  | { kind: 'remux-mp4'; reason: string }
+  | { kind: 'remux-webm'; reason: string }
+  | { kind: 'transcode'; reason: string };
+
+type RemuxProgressCallback = (percent: number) => void;
+
+interface RemuxOptions {
+  onProgress?: RemuxProgressCallback;
+  /** require the host browser to natively play the chosen container/codec combo */
+  requireBrowserPlayback?: boolean;
+}
+
+interface RemuxResult {
+  blob: Blob;
+  mimeType: string;            // 'video/mp4' or 'video/webm'
+  extension: 'mp4' | 'webm';
+}
+```
+
+### File-size handling
+
+The demuxers read the source via `SparseBuffer` (chunked `file.slice` reads), so source files can be much larger than 2 GB. The muxers assemble the output as a list of buffer slices (`generateVideoParts(): Uint8Array[]`) and the returned `Blob` is constructed from those parts, so no single contiguous `Uint8Array` of the full output is ever allocated. Multi-GB remuxes succeed as long as the browser's underlying Blob storage allows it.
+
+Limits that still apply:
+
+- **MP4 output**: the `mdat` box uses a 32-bit size field and `stco` uses 32-bit chunk offsets, so MP4 outputs above ~4 GiB will throw. Use `runExport()` with segmenting for larger MP4 outputs.
+- **WebM output**: uses an unknown-size Segment element and per-cluster offsets, with no equivalent ceiling in practice.
+- **Audio extraction failure**: `remuxFile` returns `null` and the caller should fall back to a full transcode.
+
+Progress is normalized to 0-100: the first 50% covers demux, the second 50% covers mux.
+
+### Low-level muxer streaming
+
+Both `MP4Muxer` and `WebMMuxer` expose `generateVideoParts(): Uint8Array[]` alongside `generateVideo(): Blob`. The parts form is suitable for streaming directly to a `WritableStream` or `FileSystemWritableFileStream`:
+
+```ts
+const muxer = new MP4Muxer({ /* ... */ });
+muxer.addFrames(frames);
+
+const writable = await fileHandle.createWritable();
+for (const part of muxer.generateVideoParts()) {
+  await writable.write(part);
+}
+await writable.close();
+```
+
+---
+
 ## Codec services
 
 ```ts
@@ -1353,6 +1450,7 @@ configure
 getAssetResolver, getFontResolver, getLogger
 WebMDemuxer, MP4Demuxer, MKVDemuxer, MOVDemuxer, getDemuxerForFile
 WebMMuxer, MP4Muxer
+probeRemuxStrategy, remuxFile
 CodecService, getWebCodecsCodec, getEncoderCodec, checkTranscodingSupport,
   H264_CODEC_FALLBACKS, isH264Codec, isH265Codec
 FrameDecoder, FrameDecoderManager, FrameEncoder, FrameProcessor,
@@ -1393,6 +1491,8 @@ CodecCapabilities, DemuxerFeatures, DecodedVideoFrame, RequestedFrameRange,
 FrameExtractionOptions,
 
 IVideoMuxer, EncodedFrame, TiledImage,
+
+RemuxStrategy, RemuxOptions, RemuxProgressCallback, RemuxResult,
 
 ProgressCallback, FrameProcessingProgress, FrameProcessorConfig,
 FrameProcessingOptions, ProcessFramesResult,

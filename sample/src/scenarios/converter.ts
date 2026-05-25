@@ -1,7 +1,7 @@
 /**
  * Scenario - Convert a video.
  *
- * Picks a single video and re-encodes it with optional overrides:
+ * Picks a single video and produces a new file with optional overrides:
  *   - Output container (MP4 always available; WebM only when the source
  *     is already WebM).
  *   - Resize to a standard resolution preset (preserving aspect ratio)
@@ -9,13 +9,26 @@
  *   - Target video bitrate (kbps).
  *   - Target frame rate (fps).
  *
- * Empty/unchanged settings export at source resolution / auto bitrate /
- * source frame rate. When the source is not already MP4, the MP4 option
- * forces transcoding into MP4.
+ * Fast path: when the source is MKV or MOV and no override forces
+ * re-encoding, the scenario calls `remuxFile()` to rewrap the source
+ * packets into MP4 (or WebM, when codecs allow) without transcoding.
+ *
+ * Slow path: any other case re-encodes via `runExport`.
  */
 
-import { VideolabComposer, buildResolutionPresets } from '@videolab/core';
-import type { VideoDetails, ExportResolution } from '@videolab/core';
+import {
+  VideolabComposer,
+  buildResolutionPresets,
+  remuxFile,
+  isRemuxable,
+  BITRATE_PRESETS,
+  FPS_PRESETS,
+  formatFps,
+  isMp4Source,
+  isWebMSource,
+  requiresReencode,
+} from '@videolab/core';
+import type { VideoDetails, ExportResolution, RemuxStrategy } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
@@ -23,48 +36,6 @@ import { createExportEstimate } from '../components/exportEstimate';
 import { downloadBlob, runExportWithOptions } from '../util';
 
 type OutputFormat = 'auto' | 'mp4' | 'webm';
-
-// Common target bitrates in bits/sec, ordered high-to-low. Shown only when
-// less than or equal to the source bitrate.
-const BITRATE_PRESETS: { bps: number; label: string }[] = [
-  { bps: 20_000_000, label: '20 Mbps' },
-  { bps: 15_000_000, label: '15 Mbps' },
-  { bps: 10_000_000, label: '10 Mbps' },
-  { bps: 8_000_000, label: '8 Mbps' },
-  { bps: 6_000_000, label: '6 Mbps' },
-  { bps: 4_000_000, label: '4 Mbps' },
-  { bps: 3_000_000, label: '3 Mbps' },
-  { bps: 2_000_000, label: '2 Mbps' },
-  { bps: 1_500_000, label: '1.5 Mbps' },
-  { bps: 1_000_000, label: '1 Mbps' },
-  { bps: 750_000, label: '750 kbps' },
-  { bps: 500_000, label: '500 kbps' },
-];
-
-// Common target frame rates, ordered high-to-low. Shown only when less than
-// or equal to the source frame rate.
-const FPS_PRESETS: number[] = [120, 60, 50, 30, 29.97, 25, 24, 15];
-
-function fpsLabel(fps: number): string {
-  return Number.isInteger(fps) ? `${fps} fps` : `${fps.toFixed(2)} fps`;
-}
-
-function sourceExt(file: File): string {
-  return file.name.match(/\.([^.]+)$/)?.[1]?.toLowerCase() ?? '';
-}
-
-function isWebMSource(file: File): boolean {
-  // Only true .webm sources can passthrough into a WebM container today.
-  // MKV containers can hold codecs the library cannot re-mux into WebM
-  // safely (notably H.264), so MKV is excluded here. See
-  // documentation/mkv-passthrough-plan.md.
-  return sourceExt(file) === 'webm';
-}
-
-function isMp4Source(file: File): boolean {
-  const ext = sourceExt(file);
-  return ext === 'mp4' || ext === 'm4v';
-}
 
 export function renderConverterScenario(host: HTMLElement): void {
   host.innerHTML = `
@@ -115,6 +86,10 @@ export function renderConverterScenario(host: HTMLElement): void {
   let file: File | null = null;
   let details: VideoDetails | null = null;
   let presets: ExportResolution[] = [];
+  // codec-level remux capability for the currently-loaded file, probed once
+  // when the picker hands us a new file. null means "no remux path" (either
+  // the source is already native, or the codec combo needs a full transcode).
+  let remuxStrategy: RemuxStrategy | null = null;
 
   const exportBtn = host.querySelector<HTMLButtonElement>('#cv-export')!;
   const formatSelect = host.querySelector<HTMLSelectElement>('#cv-format')!;
@@ -125,20 +100,45 @@ export function renderConverterScenario(host: HTMLElement): void {
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
 
-  function passthroughBroken(): boolean {
-    // any override that forces the library to re-encode rather than copy.
-    // Resolution preset index 0 is "source" - any other selected preset
-    // requires re-encoding. Explicit bitrate / fps choices also force it.
+  function selectedOverrides(): {
+    width?: number;
+    height?: number;
+    bitrate?: number;
+    frameRate?: number;
+  } {
+    const overrides: {
+      width?: number;
+      height?: number;
+      bitrate?: number;
+      frameRate?: number;
+    } = {};
     const resIdx = Number(resolutionSelect.value);
-    const resizing =
+    if (
       !resolutionSelect.disabled &&
       Number.isFinite(resIdx) &&
-      resIdx > 0;
-    return (
-      resizing ||
-      bitrateSelect.value !== 'source' ||
-      fpsSelect.value !== 'source'
-    );
+      presets[resIdx] &&
+      resIdx > 0
+    ) {
+      overrides.width = presets[resIdx].width;
+      overrides.height = presets[resIdx].height;
+    }
+    if (bitrateSelect.value !== 'source') {
+      const parsed = Number(bitrateSelect.value);
+      if (Number.isFinite(parsed) && parsed > 0) overrides.bitrate = parsed;
+    }
+    if (fpsSelect.value !== 'source') {
+      const parsed = Number(fpsSelect.value);
+      if (Number.isFinite(parsed) && parsed > 0) overrides.frameRate = parsed;
+    }
+    return overrides;
+  }
+
+  function passthroughBroken(): boolean {
+    // any override that forces the library to re-encode rather than copy.
+    return requiresReencode(selectedOverrides(), {
+      width: details?.videoWidth,
+      height: details?.videoHeight,
+    });
   }
 
   function refreshFormatOptions(): void {
@@ -174,7 +174,14 @@ export function renderConverterScenario(host: HTMLElement): void {
     mp4Opt.textContent = 'MP4';
     formatSelect.appendChild(mp4Opt);
 
-    if (file && isWebMSource(file)) {
+    // WebM is offered when the source itself is WebM (passthrough remux)
+    // or when the probed remux strategy targets WebM (e.g. vp9/opus in an
+    // MKV container). For sources that can only reach MP4, the export
+    // pipeline cannot encode WebM, so we hide the option.
+    const remuxTargetsWebM =
+      remuxStrategy?.kind === 'remux-webm' ||
+      remuxStrategy?.kind === 'remux-webm-transcode-audio';
+    if (file && (isWebMSource(file) || remuxTargetsWebM)) {
       const webmOpt = document.createElement('option');
       webmOpt.value = 'webm';
       webmOpt.textContent = 'WebM';
@@ -244,7 +251,7 @@ export function renderConverterScenario(host: HTMLElement): void {
     const sourceOpt = document.createElement('option');
     sourceOpt.value = 'source';
     sourceOpt.textContent = sourceFps
-      ? `Source (${fpsLabel(sourceFps)})`
+      ? `Source (${formatFps(sourceFps)})`
       : 'Source';
     fpsSelect.appendChild(sourceOpt);
 
@@ -260,7 +267,7 @@ export function renderConverterScenario(host: HTMLElement): void {
       if (fps > cap + 0.05) continue;
       const opt = document.createElement('option');
       opt.value = String(fps);
-      opt.textContent = fpsLabel(fps);
+      opt.textContent = formatFps(fps);
       fpsSelect.appendChild(opt);
     }
     fpsSelect.value = 'source';
@@ -272,25 +279,19 @@ export function renderConverterScenario(host: HTMLElement): void {
       exportEstimate.update(null);
       return;
     }
-    let width: number | undefined;
-    let height: number | undefined;
-    const presetIndex = Number(resolutionSelect.value);
-    if (
-      !resolutionSelect.disabled &&
-      Number.isFinite(presetIndex) &&
-      presets[presetIndex] &&
-      presetIndex > 0
-    ) {
-      width = presets[presetIndex].width;
-      height = presets[presetIndex].height;
-    }
-    let frameRate: number | undefined;
-    const fpsValue = fpsSelect.value;
-    if (fpsValue !== 'source') {
-      const parsed = Number(fpsValue);
-      if (Number.isFinite(parsed) && parsed > 0) frameRate = parsed;
-    }
-    exportEstimate.update(details, { width, height, frameRate });
+    const { width, height, frameRate } = selectedOverrides();
+    // when a remux path is available and the user's overrides don't force
+    // a re-encode, the export collapses to a container-level copy. Tell the
+    // estimator so its passthrough formula is used instead of the per-frame
+    // transcode cost (which for H.265 dwarfs the real ~seconds remux time).
+    const willRemux = !!remuxStrategy && !passthroughBroken();
+    exportEstimate.update(details, {
+      width,
+      height,
+      frameRate,
+      willTranscode: willRemux ? false : undefined,
+      canRemux: willRemux ? true : undefined,
+    });
   }
 
   const picker = createVideoPicker({
@@ -299,12 +300,28 @@ export function renderConverterScenario(host: HTMLElement): void {
     onChange: ({ file: f, details: d }) => {
       file = f;
       details = d;
+      remuxStrategy = null;
       exportBtn.disabled = !(f && d);
       refreshFormatOptions();
       refreshResolutionOptions();
       refreshBitrateOptions();
       refreshFpsOptions();
       refreshEstimate();
+
+      // probe remux capability in the background; when it resolves, refresh
+      // the format dropdown so WebM appears for vp8/vp9+opus MKV sources.
+      // guard against stale probes if the user picks another file quickly.
+      if (f) {
+        const probedFile = f;
+        isRemuxable(probedFile, {}).then((strategy) => {
+          if (file !== probedFile) return;
+          remuxStrategy = strategy;
+          refreshFormatOptions();
+          refreshEstimate();
+        }).catch(() => {
+          // probe failed; leave remuxStrategy null and stick with defaults.
+        });
+      }
     },
   });
   host.querySelector<HTMLDivElement>('#cv-picker-host')!.replaceWith(picker.element);
@@ -332,33 +349,7 @@ export function renderConverterScenario(host: HTMLElement): void {
     if (!file || !details) return;
 
     const containerChoice = formatSelect.value as OutputFormat;
-    const bitrateValue = bitrateSelect.value;
-    const fpsValue = fpsSelect.value;
-
-    let bitrate: number | undefined;
-    if (bitrateValue !== 'source') {
-      const parsed = Number(bitrateValue);
-      if (Number.isFinite(parsed) && parsed > 0) bitrate = parsed;
-    }
-
-    let frameRate: number | undefined;
-    if (fpsValue !== 'source') {
-      const parsed = Number(fpsValue);
-      if (Number.isFinite(parsed) && parsed > 0) frameRate = parsed;
-    }
-
-    let width: number | undefined;
-    let height: number | undefined;
-    const presetIndex = Number(resolutionSelect.value);
-    if (
-      !resolutionSelect.disabled &&
-      Number.isFinite(presetIndex) &&
-      presets[presetIndex] &&
-      presetIndex > 0
-    ) {
-      width = presets[presetIndex].width;
-      height = presets[presetIndex].height;
-    }
+    const { width, height, bitrate, frameRate } = selectedOverrides();
 
     let containerFormat: 'mp4' | 'webm' | undefined;
     if (containerChoice === 'mp4' || containerChoice === 'webm') {
@@ -370,7 +361,46 @@ export function renderConverterScenario(host: HTMLElement): void {
     statusBar.setStatus('Building composition…');
     try {
       // ============================================================
-      //  This is where the magic begins
+      //  Fast path: MKV/MOV with no re-encoding overrides can be
+      //  remuxed into MP4 or WebM without touching encoded samples.
+      // ============================================================
+      if (containerChoice !== 'webm') {
+        statusBar.setStatus('Probing for remux…');
+        const strategy = await isRemuxable(file, {
+          overrides: selectedOverrides(),
+          source: { width: details.videoWidth, height: details.videoHeight },
+        });
+        if (strategy) {
+          const transcodingAudio =
+            strategy.kind === 'remux-mp4-transcode-audio' ||
+            strategy.kind === 'remux-webm-transcode-audio';
+          const label = transcodingAudio
+            ? `Remuxing (video copy + audio → ${strategy.targetAudioCodec})`
+            : 'Remuxing';
+          statusBar.setProgress(0, label);
+          const result = await remuxFile(file, {
+            onProgress: (p) => statusBar.setProgress(p, label),
+          });
+          if (result) {
+            const baseName = file.name.replace(/\.[^.]+$/, '');
+            const fileName = `${baseName}-remuxed.${result.extension}`;
+            downloadBlob(result.blob, fileName);
+            const mode = transcodingAudio
+              ? `remux + audio transcode (${strategy.targetAudioCodec})`
+              : 'remux, no re-encode';
+            statusBar.setStatus(
+              `Done (${mode}). Saved ${fileName} ` +
+                `(${(result.blob.size / 1024 / 1024).toFixed(2)} MB).`
+            );
+            return;
+          }
+          // remuxFile() returned null (e.g. audio extract failed) - fall
+          // through to the transcode path below.
+        }
+      }
+
+      // ============================================================
+      //  Slow path: re-encode via the export pipeline.
       // ============================================================
       const composer = new VideolabComposer('Converter sample');
       composer.addVideoMedia(

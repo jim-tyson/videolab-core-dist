@@ -692,6 +692,14 @@ interface IVideoMuxer {
      * Generate the complete video file as a Blob
      */
     generateVideo(): Blob;
+    /**
+     * Generate the video file as an ordered list of buffer slices. Useful for
+     * direct streaming write to a `WritableStream` /
+     * `FileSystemWritableFileStream` without materializing a Blob, and for
+     * producing outputs larger than the browser's ~2 GB contiguous
+     * ArrayBuffer limit. The slices are valid `BlobPart` values.
+     */
+    generateVideoParts(): Uint8Array[];
 }
 /**
  * Video encoding options for muxing
@@ -783,11 +791,28 @@ declare class WebMMuxer implements IVideoMuxer {
      */
     getCompositeImagesForFrame(frameTimeMs: number): TiledImage[];
     /**
-     * Generate the complete WebM file as a Blob
+     * Generate the complete WebM file as a Blob.
+     *
+     * Output is assembled from many small parts so multi-GB Blobs are
+     * supported on browsers that allow it; no single contiguous Uint8Array of
+     * the full output is ever allocated.
      */
     generateVideo(): Blob;
+    /**
+     * Generate the WebM file as an ordered list of buffer slices. Useful for
+     * direct streaming write to a `WritableStream` /
+     * `FileSystemWritableFileStream` without materializing a Blob.
+     */
+    generateVideoParts(): Uint8Array[];
     private writeEBMLHeader;
     private writeSegment;
+    /**
+     * Emit the Segment element as an ordered list of buffer slices.
+     * The Segment uses an UNKNOWN size marker, which lets us stream its
+     * children (SeekHead, Info, Tracks, Clusters, Cues) without ever
+     * concatenating them into a single buffer.
+     */
+    private getSegmentParts;
     private writeSeekHead;
     private writeSeekEntry;
     private writeDurationCues;
@@ -798,6 +823,7 @@ declare class WebMMuxer implements IVideoMuxer {
     private writeAudioSettings;
     private writeVideoSettings;
     private writeClusters;
+    private getClusterParts;
     private writeCluster;
     private writeSimpleBlock;
     private writeElement;
@@ -848,9 +874,19 @@ declare class MP4Muxer implements IVideoMuxer {
      */
     setAudioCodec(codec: string, codecPrivate?: Uint8Array, sampleRate?: number, channels?: number): void;
     /**
-     * Generate the complete MP4 file as a Blob
+     * Generate the complete MP4 file as a Blob.
+     *
+     * Output is assembled from many parts so multi-GB Blobs are supported on
+     * browsers that allow it; no single contiguous Uint8Array of the full
+     * output is ever allocated.
      */
     generateVideo(): Blob;
+    /**
+     * Generate the MP4 file as an ordered list of buffer slices. Useful for
+     * direct streaming write to a `WritableStream` / `FileSystemWritableFileStream`
+     * without materializing a Blob.
+     */
+    generateVideoParts(): Uint8Array[];
     /**
      * Write ftyp box (file type box)
      */
@@ -880,11 +916,6 @@ declare class MP4Muxer implements IVideoMuxer {
      * after the Apple-style ctts shift is applied (media_time = cttsShiftUnits skips the delay).
      */
     private writeEdtsForVideo;
-    /**
-     * Write edts (edit box) containing elst (edit list) to trim AAC encoder delay/padding
-     * AAC-LC encoders typically add 2112 samples of delay (priming) at the start
-     * We use an edit list to tell the player to skip these samples
-     */
     /**
      * Write tkhd box (track header)
      */
@@ -1002,8 +1033,22 @@ declare class MP4Muxer implements IVideoMuxer {
     private writeMvex;
     /**
      * Write mdat box (media data box)
+     *
+     * Kept for back-compat; callers that can stream output should prefer
+     * `writeMediaDataBoxParts` which avoids allocating one buffer for the
+     * entire mdat payload.
      */
     private writeMediaDataBox;
+    /**
+     * Emit the mdat box as a list of buffer slices: `[header, ...frameData]`.
+     * Frame payloads are passed by reference (no copy).
+     *
+     * Uses the standard 8-byte mdat header. For payloads exceeding 4 GiB the
+     * box-size and stco offsets would both need 64-bit (largesize + co64); we
+     * throw here rather than silently producing a truncated file. Multi-GB
+     * outputs up to ~4 GiB total are supported.
+     */
+    private writeMediaDataBoxParts;
     private writeUdta;
     /**
      * Write a 4-character string to the buffer
@@ -1024,6 +1069,168 @@ declare class MP4Muxer implements IVideoMuxer {
      */
     private getNALUnitType;
 }
+
+/**
+ * Helpers for building "convert this video" jobs:
+ *   - source-format predicates (MP4 / WebM / remux candidate)
+ *   - shared bitrate and frame-rate preset lists
+ *   - `requiresReencode()` to decide whether an override set forces
+ *     re-encoding (and therefore disqualifies the remux fast-path).
+ *
+ * Pure: no DOM, no library state. Safe to call from worker contexts.
+ */
+/** A bitrate preset entry: target bits-per-second plus a display label. */
+interface BitratePreset {
+    bps: number;
+    label: string;
+}
+/** Standard bitrate choices in bits/sec, ordered high-to-low. */
+declare const BITRATE_PRESETS: readonly BitratePreset[];
+/** Standard frame-rate choices, ordered high-to-low. */
+declare const FPS_PRESETS: readonly number[];
+/** Format a frame-rate as a human-readable label (e.g. `29.97 fps`). */
+declare function formatFps(fps: number): string;
+/** lower-cased file extension (without the leading dot), or empty string. */
+declare function getFileExtension(file: File): string;
+/** True when the file's extension indicates an MP4 / M4V source. */
+declare function isMp4Source(file: File): boolean;
+/** True when the file's extension indicates a WebM source. */
+declare function isWebMSource(file: File): boolean;
+/**
+ * True when the file's extension indicates a container that the remuxer can
+ * potentially rewrap (MKV family or QuickTime / MOV). The actual codec
+ * compatibility is verified later by `probeRemuxStrategy()`.
+ */
+declare function isRemuxCandidateSource(file: File): boolean;
+/** Overrides that, when supplied, force the export pipeline to re-encode. */
+interface ConvertOverrides {
+    /** target output width in pixels */
+    width?: number;
+    /** target output height in pixels */
+    height?: number;
+    /** target video bitrate in bits-per-second */
+    bitrate?: number;
+    /** target frame rate in frames-per-second */
+    frameRate?: number;
+}
+/**
+ * True when the supplied overrides force re-encoding (and therefore prevent
+ * the remux fast-path). Any of resize, bitrate change, or frame-rate change
+ * counts; a target resolution that exactly matches the source is treated as
+ * "no resize" when `sourceWidth` / `sourceHeight` are provided.
+ */
+declare function requiresReencode(overrides: ConvertOverrides, source?: {
+    width?: number;
+    height?: number;
+}): boolean;
+
+/**
+ * Remuxer: rewrap a source video into a different container without
+ * re-encoding when codecs allow it.
+ *
+ * Strategy:
+ *   - .mp4 / .m4v / .webm: already playable, no work required.
+ *   - .mkv / .mka / .mks / .mov / .qt with a compatible codec pair: remux
+ *     packets into MP4 or WebM in one pass.
+ *   - anything else: caller should fall back to a full transcode via the
+ *     export pipeline.
+ *
+ * The remuxer is container-level work only; it never decodes or re-encodes
+ * samples. It is unrelated to any streaming/playback target and can be used
+ * any time a host needs an MP4 or WebM in place of an MKV/MOV source.
+ */
+
+/** Result of probing a file for remux readiness. */
+type RemuxStrategy = {
+    kind: 'native';
+} | {
+    kind: 'remux-mp4';
+    reason: string;
+} | {
+    kind: 'remux-webm';
+    reason: string;
+} | {
+    kind: 'remux-mp4-transcode-audio';
+    reason: string;
+    targetAudioCodec: 'aac';
+} | {
+    kind: 'remux-webm-transcode-audio';
+    reason: string;
+    targetAudioCodec: 'opus';
+} | {
+    kind: 'transcode';
+    reason: string;
+};
+/** Options for `isRemuxable`. */
+interface IsRemuxableOptions {
+    /**
+     * Conversion overrides the caller plans to apply. If any of these forces a
+     * re-encode (resize, bitrate, frame-rate), the remux fast-path is not
+     * available and this helper returns null without probing.
+     */
+    overrides?: ConvertOverrides;
+    /** Source dimensions; lets `requiresReencode` treat "resize to source" as a no-op. */
+    source?: {
+        width?: number;
+        height?: number;
+    };
+    /**
+     * If true, require the host browser to natively play the chosen
+     * container/codec combo via `<video>.canPlayType`. Forwarded to
+     * `probeRemuxStrategy`.
+     */
+    requireBrowserPlayback?: boolean;
+}
+/**
+ * One-shot check: "can this file be remuxed under the caller's planned
+ * overrides?". Combines the candidate-extension test, the override
+ * re-encode test, and the codec probe, returning the resulting strategy on
+ * success or null when the caller must fall back to a full transcode (or
+ * when the source is already native and needs no work).
+ */
+declare function isRemuxable(file: File, options?: IsRemuxableOptions): Promise<RemuxStrategy | null>;
+/** Progress callback for remux operations (0-100). */
+type RemuxProgressCallback = (percent: number) => void;
+/** Result of an attempted remux. */
+interface RemuxResult {
+    blob: Blob;
+    mimeType: string;
+    extension: 'mp4' | 'webm';
+}
+/** Options for `remuxFile`. */
+interface RemuxOptions {
+    /** progress reporter, 0-100 */
+    onProgress?: RemuxProgressCallback;
+    /**
+     * if true, require the host browser to natively play the target
+     * container/codec combo via `<video>.canPlayType`. defaults to false; set
+     * this when the output is destined for direct `<video>` playback or
+     * `captureStream()` based pipelines.
+     */
+    requireBrowserPlayback?: boolean;
+}
+/**
+ * Decide whether a file can be remuxed, must be transcoded, or is already
+ * playable as-is. Cheap: only reads container metadata.
+ *
+ * Pass `requireBrowserPlayback: true` to additionally require the host
+ * browser can natively play the chosen container/codec combination (useful
+ * for `<video>`-based pipelines like `captureStream`).
+ */
+declare function probeRemuxStrategy(file: File, options?: {
+    requireBrowserPlayback?: boolean;
+}): Promise<RemuxStrategy>;
+/**
+ * Remux a file's encoded packets into a different container without
+ * re-encoding. Returns null if the file is not remuxable (caller should fall
+ * back to a full transcode via `runExport`).
+ *
+ * The output Blob is built from many small parts and is not bound by the
+ * browser's ~2 GB contiguous ArrayBuffer limit. Sources that remux into a
+ * multi-GB output succeed as long as the browser's underlying Blob storage
+ * has room.
+ */
+declare function remuxFile(file: File, options?: RemuxOptions): Promise<RemuxResult | null>;
 
 /**
  * Shared codec types and interfaces
@@ -2449,6 +2656,13 @@ interface AudioProcessingOptions {
      * defaults to true (passthrough allowed when audio itself is unmodified).
      */
     videoPassthrough?: boolean;
+    /**
+     * when false, disables the audio passthrough shortcut even if the audio is
+     * otherwise unmodified. callers should set this to false when the source
+     * audio codec is incompatible with the target output container (e.g. Vorbis
+     * audio from an MKV being muxed into an MP4 output). defaults to true.
+     */
+    audioPassthroughAllowed?: boolean;
 }
 interface ProcessedAudioChunk {
     data: Uint8Array;
@@ -3952,6 +4166,14 @@ interface EstimateExportTimeForVideoOptions {
      * will be a pure passthrough of the source.
      */
     willTranscode?: boolean;
+    /**
+     * Set true when the caller will route the export through the remux
+     * fast-path (`remuxFile`) rather than the encoding pipeline. The remuxer
+     * can passthrough codecs that the encoder cannot (notably H.265), so this
+     * flag suppresses the internal "H.265 always transcodes" override and
+     * lets `willTranscode: false` produce a passthrough estimate.
+     */
+    canRemux?: boolean;
     /** Whether the export will composite overlays (image/title/frame). */
     hasOverlays?: boolean;
     /** Whether the export will apply video filters. */
@@ -4188,4 +4410,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isStartTransition, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, processingLogger, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
