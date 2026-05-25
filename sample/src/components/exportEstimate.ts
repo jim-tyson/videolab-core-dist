@@ -9,7 +9,7 @@
  */
 
 import { estimateExportTimeForVideo } from '@videolab/core';
-import type { VideoDetails } from '@videolab/core';
+import type { VideoDetails, RemuxStrategy } from '@videolab/core';
 import { formatEta } from '../util';
 
 export interface ExportEstimateOverrides {
@@ -23,6 +23,12 @@ export interface ExportEstimateOverrides {
   willTranscode?: boolean;
   /** Pass true when the caller intends to use the remux fast-path. */
   canRemux?: boolean;
+  /**
+   * The remux strategy that will be applied. When supplied the estimator
+   * uses the remux cost model and distinguishes pure container-copy from
+   * audio-transcode-remux. Implies `canRemux: true`.
+   */
+  remuxStrategy?: RemuxStrategy | null;
 }
 
 export interface ExportEstimate {

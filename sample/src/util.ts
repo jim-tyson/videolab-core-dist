@@ -17,7 +17,7 @@ import {
   processingLogger,
   getDemuxerForFile,
 } from '@videolab/core';
-import type { IVideoDemuxer, VideoDetails } from '@videolab/core';
+import type { IVideoDemuxer, VideoDetails, EncoderLatencyMode } from '@videolab/core';
 
 export function demuxerFor(file: File): IVideoDemuxer {
   return getDemuxerForFile(file);
@@ -59,6 +59,7 @@ export interface RunExportExtraOptions {
   bitrate?: number;
   frameRate?: number;
   containerFormat?: 'mp4' | 'webm';
+  encoderSpeed?: EncoderLatencyMode;
 }
 
 /**
