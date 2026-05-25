@@ -857,27 +857,41 @@ Most hosts feed muxers via `VideoExporter` rather than calling `addFrame` direct
 
 ## Remux
 
-The remuxer rewrites an MKV/MOV source into an MP4 or WebM container without re-encoding when the contained codecs allow it. It is purely container-level work: no decode, no encode. Use it any time you have an MKV/MOV but need MP4/WebM (e.g. for `<video>` playback, `captureStream()`-based pipelines, MSE buffering, or generic file conversion).
+The remuxer rewrites an MKV/MOV source into an MP4 or WebM container without re-encoding video when the contained codecs allow it. It is container-level work, no video decode or encode. Use it any time you have an MKV/MOV but need MP4/WebM (e.g. for `<video>` playback, `captureStream()`-based pipelines, MSE buffering, or generic file conversion).
 
 ```ts
-import { probeRemuxStrategy, remuxFile } from '@videolab/core';
+import { isRemuxable, remuxFile } from '@videolab/core';
 
-// 1. Probe - cheap, only reads container metadata
-const strategy = await probeRemuxStrategy(file);
-// strategy.kind === 'native'      -> file is already mp4/m4v/webm, use as-is
-// strategy.kind === 'remux-mp4'   -> can be remuxed to mp4 in one pass
-// strategy.kind === 'remux-webm'  -> can be remuxed to webm in one pass
-// strategy.kind === 'transcode'   -> no fast path, run the full export pipeline
-
-// 2. Remux - returns null if the file is not remuxable
-const result = await remuxFile(file, {
-  onProgress: (pct) => console.log(`remux progress: ${pct}%`),
+// One-shot: returns the chosen strategy, or null when no fast path exists
+// (file is already native, codec combo needs full transcode, or the caller's
+// overrides force a re-encode).
+const strategy = await isRemuxable(file, {
+  // optional: any overrides the caller plans to apply on export. If these
+  // force a re-encode (resize, bitrate change, frame-rate change) the helper
+  // returns null without probing.
+  overrides: { width, height, bitrate, frameRate },
+  source:    { width: srcWidth, height: srcHeight },
+  // optional: require the host browser to natively play the result via
+  // `HTMLVideoElement.canPlayType()`. Use this when the output feeds
+  // straight into `<video>` or a captureStream() pipeline.
+  requireBrowserPlayback: false,
+  // optional: streaming destination. When set, sources the transport cannot
+  // carry are rejected (returns null) so the caller falls back to transcode.
+  // Currently supports `'webrtc'`, which rejects HEVC, 10-bit, and HDR.
+  streaming: 'webrtc',
 });
 
-if (result) {
-  videoEl.src = URL.createObjectURL(result.blob);
+if (strategy) {
+  const result = await remuxFile(file, {
+    onProgress: (pct) => console.log(`remux progress: ${pct}%`),
+  });
+  if (result) {
+    videoEl.src = URL.createObjectURL(result.blob);
+  } else {
+    // remuxFile() returned null (rare: audio extract failed). Fall back.
+  }
 } else {
-  // fall back to runExport() / VideoTranscoder
+  // no fast path - run the full export pipeline (runExport / VideoTranscoder)
 }
 ```
 
@@ -888,15 +902,22 @@ if (result) {
 | `.mp4`, `.m4v`, `.webm` | any | any | `native` (no work) |
 | `.mkv`, `.mka`, `.mks` | H.264 | AAC, Opus, none | `remux-mp4` |
 | `.mov`, `.qt` | H.264 | AAC, Opus, none | `remux-mp4` |
+| `.mkv`, `.mov` | H.264 | Vorbis, FLAC, MP3, other | `remux-mp4-transcode-audio` (audio → AAC) |
 | `.mkv`, `.mka`, `.mks` | VP8, VP9, AV1 | Opus, Vorbis, none | `remux-webm` |
+| `.mkv` | VP8, VP9, AV1 | AAC, FLAC, MP3, other | `remux-webm-transcode-audio` (audio → Opus) |
 | anything else | (any other codec combo) | | `transcode` |
 
-Pass `requireBrowserPlayback: true` to additionally gate the probe on `HTMLVideoElement.canPlayType()` for the chosen container/codec pair. Use this when the output is destined for direct `<video>` playback or `captureStream()` based pipelines.
+The `*-transcode-audio` strategies passthrough video and only decode/re-encode the audio track via WebCodecs. They remain dramatically faster than a full transcode but cost more than a pure remux.
 
-```ts
-const strategy = await probeRemuxStrategy(file, { requireBrowserPlayback: true });
-const result   = await remuxFile(file, { requireBrowserPlayback: true });
-```
+### Lower-level helpers
+
+`isRemuxable` is built on three smaller exports if you want to do the steps yourself:
+
+| Function | Purpose |
+| --- | --- |
+| `isRemuxCandidateSource(file)` | Cheap extension test (mkv/mka/mks/mov/qt). |
+| `requiresReencode(overrides, source?)` | True when overrides force a re-encode. |
+| `probeRemuxStrategy(file, { requireBrowserPlayback, streaming })` | Reads container metadata and returns the full `RemuxStrategy` (including `native` and `transcode`). |
 
 ### Types
 
@@ -905,14 +926,23 @@ type RemuxStrategy =
   | { kind: 'native' }
   | { kind: 'remux-mp4'; reason: string }
   | { kind: 'remux-webm'; reason: string }
+  | { kind: 'remux-mp4-transcode-audio'; reason: string; targetAudioCodec: 'aac' }
+  | { kind: 'remux-webm-transcode-audio'; reason: string; targetAudioCodec: 'opus' }
   | { kind: 'transcode'; reason: string };
 
-type RemuxProgressCallback = (percent: number) => void;
+type StreamingType = 'webrtc';
+
+interface IsRemuxableOptions {
+  overrides?: ConvertOverrides;
+  source?: { width?: number; height?: number };
+  requireBrowserPlayback?: boolean;
+  streaming?: StreamingType;
+}
 
 interface RemuxOptions {
-  onProgress?: RemuxProgressCallback;
-  /** require the host browser to natively play the chosen container/codec combo */
+  onProgress?: (percent: number) => void;
   requireBrowserPlayback?: boolean;
+  streaming?: StreamingType;
 }
 
 interface RemuxResult {
@@ -1117,7 +1147,17 @@ Source: [src/export/runExport.ts](../src/export/runExport.ts).
 interface RunExportOptions {
   width?: number;                          // defaults to first video's width (fallback 1280)
   height?: number;                         // defaults to first video's height (fallback 720)
+  bitrate?: number;                        // encoder target bitrate (bps); defaults to a resolution-scaled value
+  frameRate?: number;                      // encoder target fps; defaults to source frame rate
+  containerFormat?: 'mp4' | 'webm';        // force output container
   watermarkEnabled?: boolean;              // requires AssetResolver.resolveWatermarkImage
+  /**
+   * Encoder speed/quality trade-off forwarded to the per-frame encoder.
+   *  - 'quality'  (default): best output per bitrate, slower encode.
+   *  - 'realtime': roughly 2-3x faster on hardware-encoder browsers, larger
+   *    file for the same visual quality. Use for streaming-target exports.
+   */
+  encoderSpeed?: 'quality' | 'realtime';
   abortSignal?: AbortSignal;
   onProgress?: (info: RunExportProgress) => void;
   /**
@@ -1179,7 +1219,10 @@ interface VideoExportOptions {
   width: number;
   height: number;
   outputCodec: string;
+  bitrate?: number;
+  frameRate?: number;
   watermarkEnabled?: boolean;          // requires AssetResolver.resolveWatermarkImage
+  encoderSpeed?: 'quality' | 'realtime';
   abortSignal?: AbortSignal;
   onProgress?: (info: {
     percentage: number;
@@ -1450,7 +1493,8 @@ configure
 getAssetResolver, getFontResolver, getLogger
 WebMDemuxer, MP4Demuxer, MKVDemuxer, MOVDemuxer, getDemuxerForFile
 WebMMuxer, MP4Muxer
-probeRemuxStrategy, remuxFile
+probeRemuxStrategy, remuxFile, isRemuxable,
+  isRemuxCandidateSource, requiresReencode
 CodecService, getWebCodecsCodec, getEncoderCodec, checkTranscodingSupport,
   H264_CODEC_FALLBACKS, isH264Codec, isH265Codec
 FrameDecoder, FrameDecoderManager, FrameEncoder, FrameProcessor,

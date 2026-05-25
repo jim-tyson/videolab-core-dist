@@ -28,12 +28,12 @@ import {
   isWebMSource,
   requiresReencode,
 } from '@videolab/core';
-import type { VideoDetails, ExportResolution, RemuxStrategy } from '@videolab/core';
+import type { VideoDetails, ExportResolution, RemuxStrategy, StreamingType } from '@videolab/core';
 import { createDebugLog } from '../components/debugLog';
 import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createExportEstimate } from '../components/exportEstimate';
-import { downloadBlob, runExportWithOptions } from '../util';
+import { downloadBlob, runExportWithOptions, formatEta } from '../util';
 
 type OutputFormat = 'auto' | 'mp4' | 'webm';
 
@@ -75,6 +75,22 @@ export function renderConverterScenario(host: HTMLElement): void {
       </select>
     </div>
 
+    <div class="field">
+      <label for="cv-encoder-speed">Encoder speed</label>
+      <select id="cv-encoder-speed">
+        <option value="quality">Quality (default)</option>
+        <option value="realtime">Realtime (faster, larger file)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="cv-streaming">Streaming target</label>
+      <select id="cv-streaming">
+        <option value="">None (download)</option>
+        <option value="webrtc">WebRTC</option>
+      </select>
+    </div>
+
     <button class="action" id="cv-export" disabled>Export</button>
   `;
 
@@ -96,6 +112,12 @@ export function renderConverterScenario(host: HTMLElement): void {
   const resolutionSelect = host.querySelector<HTMLSelectElement>('#cv-resolution')!;
   const bitrateSelect = host.querySelector<HTMLSelectElement>('#cv-bitrate')!;
   const fpsSelect = host.querySelector<HTMLSelectElement>('#cv-fps')!;
+  const encoderSpeedSelect = host.querySelector<HTMLSelectElement>('#cv-encoder-speed')!;
+  const streamingSelect = host.querySelector<HTMLSelectElement>('#cv-streaming')!;
+
+  function selectedStreaming(): StreamingType | undefined {
+    return streamingSelect.value === 'webrtc' ? 'webrtc' : undefined;
+  }
 
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
@@ -282,7 +304,7 @@ export function renderConverterScenario(host: HTMLElement): void {
     const { width, height, frameRate } = selectedOverrides();
     // when a remux path is available and the user's overrides don't force
     // a re-encode, the export collapses to a container-level copy. Tell the
-    // estimator so its passthrough formula is used instead of the per-frame
+    // estimator so its remux formula is used instead of the per-frame
     // transcode cost (which for H.265 dwarfs the real ~seconds remux time).
     const willRemux = !!remuxStrategy && !passthroughBroken();
     exportEstimate.update(details, {
@@ -291,6 +313,7 @@ export function renderConverterScenario(host: HTMLElement): void {
       frameRate,
       willTranscode: willRemux ? false : undefined,
       canRemux: willRemux ? true : undefined,
+      remuxStrategy: willRemux ? remuxStrategy : null,
     });
   }
 
@@ -307,23 +330,29 @@ export function renderConverterScenario(host: HTMLElement): void {
       refreshBitrateOptions();
       refreshFpsOptions();
       refreshEstimate();
-
-      // probe remux capability in the background; when it resolves, refresh
-      // the format dropdown so WebM appears for vp8/vp9+opus MKV sources.
-      // guard against stale probes if the user picks another file quickly.
-      if (f) {
-        const probedFile = f;
-        isRemuxable(probedFile, {}).then((strategy) => {
-          if (file !== probedFile) return;
-          remuxStrategy = strategy;
-          refreshFormatOptions();
-          refreshEstimate();
-        }).catch(() => {
-          // probe failed; leave remuxStrategy null and stick with defaults.
-        });
-      }
+      reprobeRemux();
     },
   });
+
+  // probe remux capability in the background; when it resolves, refresh
+  // the format dropdown so WebM appears for vp8/vp9+opus MKV sources.
+  // guard against stale probes if the user picks another file or toggles
+  // the streaming target while a probe is in flight.
+  function reprobeRemux(): void {
+    if (!file) return;
+    const probedFile = file;
+    const probedStreaming = selectedStreaming();
+    isRemuxable(probedFile, { streaming: probedStreaming })
+      .then((strategy) => {
+        if (file !== probedFile || selectedStreaming() !== probedStreaming) return;
+        remuxStrategy = strategy;
+        refreshFormatOptions();
+        refreshEstimate();
+      })
+      .catch(() => {
+        // probe failed; leave remuxStrategy null and stick with defaults.
+      });
+  }
   host.querySelector<HTMLDivElement>('#cv-picker-host')!.replaceWith(picker.element);
 
   resolutionSelect.addEventListener('change', () => {
@@ -339,6 +368,11 @@ export function renderConverterScenario(host: HTMLElement): void {
     refreshEstimate();
   });
   formatSelect.addEventListener('change', refreshEstimate);
+  encoderSpeedSelect.addEventListener('change', refreshEstimate);
+  streamingSelect.addEventListener('change', () => {
+    reprobeRemux();
+    refreshEstimate();
+  });
 
   refreshFormatOptions();
   refreshResolutionOptions();
@@ -359,6 +393,8 @@ export function renderConverterScenario(host: HTMLElement): void {
     exportBtn.disabled = true;
     debugLog.start();
     statusBar.setStatus('Building composition…');
+    const startedAt = Date.now();
+    const streaming = selectedStreaming();
     try {
       // ============================================================
       //  Fast path: MKV/MOV with no re-encoding overrides can be
@@ -369,6 +405,7 @@ export function renderConverterScenario(host: HTMLElement): void {
         const strategy = await isRemuxable(file, {
           overrides: selectedOverrides(),
           source: { width: details.videoWidth, height: details.videoHeight },
+          streaming,
         });
         if (strategy) {
           const transcodingAudio =
@@ -379,6 +416,7 @@ export function renderConverterScenario(host: HTMLElement): void {
             : 'Remuxing';
           statusBar.setProgress(0, label);
           const result = await remuxFile(file, {
+            streaming,
             onProgress: (p) => statusBar.setProgress(p, label),
           });
           if (result) {
@@ -388,9 +426,10 @@ export function renderConverterScenario(host: HTMLElement): void {
             const mode = transcodingAudio
               ? `remux + audio transcode (${strategy.targetAudioCodec})`
               : 'remux, no re-encode';
+            const elapsed = formatEta(Date.now() - startedAt);
             statusBar.setStatus(
               `Done (${mode}). Saved ${fileName} ` +
-                `(${(result.blob.size / 1024 / 1024).toFixed(2)} MB).`
+                `(${(result.blob.size / 1024 / 1024).toFixed(2)} MB) in ${elapsed}.`
             );
             return;
           }
@@ -414,6 +453,7 @@ export function renderConverterScenario(host: HTMLElement): void {
       );
 
       statusBar.setProgress(0, 'Exporting');
+      const encoderSpeed = encoderSpeedSelect.value === 'realtime' ? 'realtime' : 'quality';
       const { blob, fileExtension } = await runExportWithOptions(
         composer,
         {
@@ -422,6 +462,7 @@ export function renderConverterScenario(host: HTMLElement): void {
           bitrate,
           frameRate,
           containerFormat,
+          encoderSpeed,
         },
         (p) =>
           statusBar.setProgress(
@@ -433,8 +474,10 @@ export function renderConverterScenario(host: HTMLElement): void {
       const baseName = file.name.replace(/\.[^.]+$/, '');
       const fileName = `${baseName}-converted.${fileExtension}`;
       downloadBlob(blob, fileName);
+      const elapsed = formatEta(Date.now() - startedAt);
       statusBar.setStatus(
-        `Done. Saved ${fileName} (${(blob.size / 1024 / 1024).toFixed(2)} MB).`
+        `Done (transcode, ${encoderSpeed}). Saved ${fileName} ` +
+          `(${(blob.size / 1024 / 1024).toFixed(2)} MB) in ${elapsed}.`
       );
     } catch (err) {
       statusBar.setError(`Export failed: ${(err as Error).message}`);
