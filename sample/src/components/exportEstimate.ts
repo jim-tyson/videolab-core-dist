@@ -19,6 +19,10 @@ export interface ExportEstimateOverrides {
   height?: number;
   /** Override the export frame rate (defaults to the source frame rate). */
   frameRate?: number;
+  /** Pass false when the export is known to be a pure passthrough/remux. */
+  willTranscode?: boolean;
+  /** Pass true when the caller intends to use the remux fast-path. */
+  canRemux?: boolean;
 }
 
 export interface ExportEstimate {
