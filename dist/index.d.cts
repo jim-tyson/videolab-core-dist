@@ -452,6 +452,8 @@ declare class MP4Demuxer implements IVideoDemuxer {
     private cachedAllVideoFrames;
     private nalLengthSize;
     private avcCInfo;
+    private audioSampleTable;
+    private audioSampleTablePromise;
     constructor(file: File);
     /**
      * Parse MP4 file metadata (duration, codec, dimensions, etc.)
@@ -469,8 +471,16 @@ declare class MP4Demuxer implements IVideoDemuxer {
     /**
      * Get audio frames from the video file. Supports optional time-windowed
      * extraction via `startTimestamp` and `endTimestamp` (both in milliseconds).
+     *
+     * The full sample-table parse (stsz, stsc, stco/co64, stts) happens once per
+     * file and is cached. Subsequent calls binary-search the cached cumulative
+     * timestamps and read all requested frames in a single contiguous file slice,
+     * so streaming consumers (e.g. realtime audio playback) get amortized O(1)
+     * lookup plus a single I/O per window.
      */
     getAudioFrames(options?: FrameExtractionOptions): Promise<VideoFrame$1[]>;
+    private buildAudioSampleTable;
+    private parseAudioSampleTable;
     private loadFile;
     private loadMetadataRegions;
     /**
@@ -2543,6 +2553,17 @@ interface DecodedAudioSample {
  * Reference: https://www.w3.org/TR/webcodecs/#audiodecoder
  *
  * Supports common audio codecs: AAC, Opus, MP3, Vorbis
+ *
+ * ## Streaming reuse
+ *
+ * A single `AudioDecoderService` instance reuses one underlying WebCodecs
+ * `AudioDecoder` for its full lifetime: `initialize()` configures the decoder
+ * once, every `decodeChunks()` call submits chunks and `flush()`es to retrieve
+ * buffered output (required because AAC and Opus internally buffer ~1-2
+ * frames), and only `close()` tears the decoder down. Hosts implementing
+ * realtime PCM streaming should keep one service per source for the full
+ * playback session instead of constructing + closing per window: configure /
+ * tear-down is the slowest step in the per-window budget.
  */
 
 /**
@@ -2835,6 +2856,21 @@ interface AudioMixerConfig {
  *
  * WebCodecs AudioData uses planar format: each channel has its own Float32Array
  * Reference: https://www.w3.org/TR/webcodecs/#audiodata
+ *
+ * ## Channel layout handling
+ *
+ * When a track's source channel count differs from `config.outputChannelCount`,
+ * the mixer folds the source planes using the W3C Web Audio standard ITU-R
+ * BS.775 coefficients (the same matrix Chrome applies on a plain
+ * `AudioContext` / `AudioBufferSourceNode` graph). See `./channelDownmix.ts`
+ * for the per-layout coefficients.
+ *
+ *   - 1 -> N : mono replicated to every output plane
+ *   - 2 -> 1 : `0.5 * (L + R)`
+ *   - 4 -> 2 : `out.L = 0.5*(L+SL); out.R = 0.5*(R+SR)`
+ *   - 6 -> 2 : `out.L = L + sqrt(0.5)*(C+SL); out.R = R + sqrt(0.5)*(C+SR)` (LFE excluded)
+ *   - 8 -> 2 : extends the 5.1 fold with `+ 0.5*BL` / `+ 0.5*BR`           (LFE excluded)
+ *   - source.ch === output.ch : pass-through (no copy)
  */
 
 /**
@@ -3353,6 +3389,25 @@ declare class VideolabComposer {
  * Used for "detach audio" feature to create standalone audio files from video audio
  */
 
+/**
+ * Options for `AudioExtractionService.extractAudioFromFile`. Mirrors
+ * `AudioExtractionOptions` but without the `demuxer` / `videoFileName`
+ * fields, which are derived from the supplied `File`.
+ */
+interface AudioExtractionFromFileOptions {
+    trimStartMs?: number;
+    durationMs?: number;
+    memoryBudgetBytes?: number;
+    compressedSourceBudgetBytes?: number;
+    targetChannels?: number;
+}
+/**
+ * Convert any error thrown by `AudioExtractionService.extractAudioAsWAV` /
+ * `extractAudioFromFile` into a single human-readable string with a
+ * concrete next-step suggestion. Hosts can surface the result directly in
+ * their UI without inspecting `AudioExtractionMemoryBudgetError` shapes.
+ */
+declare function formatAudioExtractionError(err: unknown): string;
 interface AudioExtractionOptions {
     demuxer: IVideoDemuxer;
     videoFileName: string;
@@ -3367,6 +3422,55 @@ interface AudioExtractionOptions {
      */
     trimStartMs?: number;
     durationMs?: number;
+    /**
+     * Override the projected-PCM-bytes cap that the full-file extraction path
+     * uses to reject sources that would OOM. Defaults to 500_000_000 (~500 MB).
+     * Hosts running in environments with abundant memory (e.g. desktop browsers
+     * with cross-origin isolation enabled) can raise this to accept longer
+     * sources. Ignored for the ranged path because that path streams PCM in
+     * bounded chunks.
+     */
+    memoryBudgetBytes?: number;
+    /**
+     * Override the compressed-source size cap that the full-file extraction
+     * path uses to reject sources too large to load into a single ArrayBuffer
+     * for `AudioContext.decodeAudioData`. Defaults to 1_500_000_000 (~1.5 GB).
+     * Browsers can fail an `ArrayBuffer` allocation around 2 GB on 32-bit
+     * builds; raise this at your own risk when you know the runtime can
+     * handle larger contiguous allocations.
+     */
+    compressedSourceBudgetBytes?: number;
+    /**
+     * When set, the extractor folds the decoded audio down to this channel
+     * count using the Web Audio standard ITU-R BS.775 coefficients. Useful for
+     * 5.1 or 7.1 sources that the host wants to consume as stereo without
+     * paying for a second downmix pass. Supported targets: 1 (mono) and 2
+     * (stereo). When omitted, the source channel count is preserved.
+     */
+    targetChannels?: number;
+}
+/**
+ * Thrown by `AudioExtractionService.extractAudioAsWAV` when the projected
+ * decoded-PCM size or the compressed-source size exceeds the configured
+ * (or default) budget. Hosts can catch this specifically to decide between
+ * retrying with a higher budget, prompting the user, or falling back to
+ * streaming. Use `reason` to disambiguate which cap was tripped.
+ */
+declare class AudioExtractionMemoryBudgetError extends Error {
+    readonly code: "memory-budget-exceeded";
+    readonly reason: 'pcm-budget-exceeded' | 'compressed-source-budget-exceeded';
+    readonly sourceBytes: number;
+    readonly estimatedPcmBytes: number;
+    readonly budgetBytes: number;
+    readonly compressedSourceBudgetBytes: number;
+    constructor(params: {
+        message: string;
+        reason: 'pcm-budget-exceeded' | 'compressed-source-budget-exceeded';
+        sourceBytes: number;
+        estimatedPcmBytes: number;
+        budgetBytes: number;
+        compressedSourceBudgetBytes: number;
+    });
 }
 interface ExtractedAudio {
     file: File;
@@ -3379,6 +3483,12 @@ interface ExtractedAudio {
  * extract audio from video and convert to WAV format
  */
 declare class AudioExtractionService {
+    /**
+     * Convenience wrapper around `extractAudioAsWAV` that picks the right
+     * demuxer for the supplied `File` and forwards its `name`. Use this when
+     * you don't already hold a long-lived demuxer for the file.
+     */
+    static extractAudioFromFile(file: File, options?: AudioExtractionFromFileOptions): Promise<ExtractedAudio>;
     /**
      * extract audio from video file and return as WAV file
      */
@@ -4472,4 +4582,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionFromFileOptions, AudioExtractionMemoryBudgetError, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatAudioExtractionError, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
