@@ -135,6 +135,7 @@ export function renderOverlayScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#ov-video-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   imageInput.addEventListener('change', () => {
     const picked = imageInput.files?.[0];

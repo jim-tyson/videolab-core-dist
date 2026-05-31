@@ -133,6 +133,7 @@ export function renderTextScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#tx-picker-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;

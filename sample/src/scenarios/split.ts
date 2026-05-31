@@ -83,6 +83,7 @@ export function renderSplitScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#split-picker-host')!.replaceWith(picker.element);
+  splitSlider.bindPreview(picker);
 
   async function exportPart(
     partLabel: string,

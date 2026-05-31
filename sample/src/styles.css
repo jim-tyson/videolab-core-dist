@@ -465,6 +465,10 @@ button.action:disabled {
 }
 
 .debug-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 12px;
   background: #252526;
   border-bottom: 1px solid #333;
@@ -475,6 +479,24 @@ button.action:disabled {
   text-transform: uppercase;
 }
 
+.debug-panel-copy {
+  background: #0e639c;
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.debug-panel-copy:hover {
+  background: #1177bb;
+}
+
 .debug-panel-list {
   max-height: 260px;
   overflow-y: auto;
@@ -482,6 +504,8 @@ button.action:disabled {
   font-family: 'Cascadia Mono', Consolas, monospace;
   font-size: 11.5px;
   line-height: 1.5;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .debug-line {

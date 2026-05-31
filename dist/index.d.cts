@@ -488,6 +488,7 @@ declare class MP4Demuxer implements IVideoDemuxer {
      */
     private findBox;
     private isString;
+    private parseEditListMediaTime;
     /**
      * Parse a trak (track) box
      */
@@ -3898,7 +3899,14 @@ declare class VideoExporter {
     private getDecoderEngineForSource;
     /**
      * snap segment trim points to nearest keyframes
-     * CRITICAL for H.264: buildGOPWindows requires first frame to be a keyframe
+     * NOTE: this is now a no-op for transcoded segments. all segments reaching
+     * this function are transcoded (passthrough requires trimStartMs===0 and
+     * is gated above), so we always take the frame-accurate trim path: the
+     * seek-target realign below backs the decoder to the prior keyframe and
+     * setExplicitTranscodeTimestampOffset(originalStartTimeMs) tells the codec
+     * processor to decode pre-roll frames for state but encode only from the
+     * user's exact trim. snapping here would drift the user-visible cut by
+     * several frames (up to the keyframe interval, e.g. ~2s for typical web video).
      */
     private snapSegmentToKeyframes;
     /**

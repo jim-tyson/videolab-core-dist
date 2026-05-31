@@ -59,6 +59,7 @@ export function renderTrimScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#trim-picker-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   exportBtn.addEventListener('click', async () => {
     if (!file || !details) return;

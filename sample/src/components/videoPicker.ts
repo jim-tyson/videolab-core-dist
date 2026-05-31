@@ -23,6 +23,8 @@ export interface VideoPicker {
   readonly file: File | null;
   /** Demuxed details for the picked file, or null. */
   readonly details: VideoDetails | null;
+  /** Pause and seek the preview to the given time in ms. No-op if not loaded. */
+  seekTo(ms: number): void;
 }
 
 export interface VideoPickerChange {
@@ -103,6 +105,12 @@ export function createVideoPicker(options: VideoPickerOptions): VideoPicker {
     element: wrapper,
     file: null,
     details: null,
+    seekTo(ms: number): void {
+      if (!preview.src || !Number.isFinite(ms)) return;
+      try { preview.pause(); } catch {}
+      const clamped = Math.max(0, ms) / 1000;
+      try { preview.currentTime = clamped; } catch {}
+    },
   };
 
   let previewUrl: string | null = null;

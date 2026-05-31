@@ -27,7 +27,19 @@ export function createDebugLog(): DebugLog {
 
   const header = document.createElement('div');
   header.className = 'debug-panel-header';
-  header.textContent = 'Library debug log';
+
+  const title = document.createElement('span');
+  title.className = 'debug-panel-title';
+  title.textContent = 'Library debug log';
+  header.appendChild(title);
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'debug-panel-copy';
+  copyBtn.textContent = 'Copy';
+  copyBtn.title = 'Copy log to clipboard';
+  header.appendChild(copyBtn);
+
   wrapper.appendChild(header);
 
   const list = document.createElement('div');
@@ -44,6 +56,22 @@ export function createDebugLog(): DebugLog {
     list.appendChild(line);
     list.scrollTop = list.scrollHeight;
   }
+
+  copyBtn.addEventListener('click', async () => {
+    const lines = Array.from(list.querySelectorAll('.debug-line'))
+      .map((el) => el.textContent ?? '')
+      .join('\n');
+    if (!lines) return;
+    try {
+      await navigator.clipboard.writeText(lines);
+      const prev = copyBtn.textContent;
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = prev; }, 1200);
+    } catch {
+      copyBtn.textContent = 'Copy failed';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+    }
+  });
 
   return {
     element: wrapper,

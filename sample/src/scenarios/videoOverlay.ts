@@ -137,6 +137,7 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#vov-base-host')!.replaceWith(basePicker.element);
+  range.bindPreview(basePicker);
 
   const overlayPicker = createVideoPicker({
     label: 'Overlay video',

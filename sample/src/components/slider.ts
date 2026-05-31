@@ -17,6 +17,8 @@ export interface Slider {
   setRange(min: number, max: number, step?: number): void;
   /** Disable/enable user interaction. */
   setDisabled(disabled: boolean): void;
+  /** Bind a video preview so dragging the handle seeks the preview to the current value (ms). */
+  bindPreview(target: { seekTo(ms: number): void }): void;
 }
 
 export interface SliderOptions {
@@ -98,6 +100,9 @@ export function createSlider(options: SliderOptions): Slider {
     },
     setDisabled(disabled: boolean): void {
       input.disabled = disabled;
+    },
+    bindPreview(target: { seekTo(ms: number): void }): void {
+      input.addEventListener('input', () => target.seekTo(current));
     },
   };
 
