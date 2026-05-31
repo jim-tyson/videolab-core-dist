@@ -144,6 +144,7 @@ export function renderReverseScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#rv-picker-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   async function exportOne(
     part: Part,

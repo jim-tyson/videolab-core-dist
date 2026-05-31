@@ -142,6 +142,7 @@ export function renderClipScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#clip-picker-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   async function exportOne(
     part: Part,

@@ -24,6 +24,8 @@ export interface TimeRangeSlider {
   setRange(startMs: number, endMs: number): void;
   /** Disable/enable both handles. */
   setDisabled(disabled: boolean): void;
+  /** Bind a video preview so dragging either handle seeks to that handle's time. */
+  bindPreview(target: { seekTo(ms: number): void }): void;
 }
 
 export interface TimeRangeSliderOptions {
@@ -177,6 +179,10 @@ export function createTimeRangeSlider(
       minInput.disabled = disabled;
       maxInput.disabled = disabled;
       dual.classList.toggle('dr-disabled', disabled);
+    },
+    bindPreview(target: { seekTo(ms: number): void }): void {
+      minInput.addEventListener('input', () => target.seekTo(startMs));
+      maxInput.addEventListener('input', () => target.seekTo(endMs));
     },
   };
 }

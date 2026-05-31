@@ -100,6 +100,7 @@ export function renderFreezeScenario(host: HTMLElement): void {
     format: formatMs,
   });
   host.appendChild(startSlider.element);
+  startSlider.bindPreview(picker);
 
   const durationSlider = createSlider({
     label: 'Freeze duration (seconds)',

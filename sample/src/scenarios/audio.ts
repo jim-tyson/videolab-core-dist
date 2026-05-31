@@ -175,6 +175,7 @@ export function renderAudioScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#aud-video-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   audioInput.addEventListener('change', async () => {
     const picked = audioInput.files?.[0];

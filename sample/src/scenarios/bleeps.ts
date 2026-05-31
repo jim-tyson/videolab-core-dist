@@ -57,6 +57,7 @@ export function renderBleepsScenario(host: HTMLElement): void {
     onChange: () => refreshButton(),
   });
   host.appendChild(range.element);
+  range.bindPreview(picker);
 
   const exportBtn = document.createElement('button');
   exportBtn.className = 'action';

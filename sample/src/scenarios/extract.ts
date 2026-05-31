@@ -112,6 +112,7 @@ export function renderExtractScenario(host: HTMLElement): void {
     onChange: () => refresh(),
   });
   host.appendChild(fpsSlider.element);
+  range.bindPreview(picker);
 
   const summary = document.createElement('div');
   summary.className = 'field file-name';

@@ -163,6 +163,7 @@ export function renderSpeedScenario(host: HTMLElement): void {
     },
   });
   host.querySelector<HTMLDivElement>('#sp-picker-host')!.replaceWith(picker.element);
+  range.bindPreview(picker);
 
   async function exportOne(
     part: Part,
