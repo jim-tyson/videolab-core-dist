@@ -641,6 +641,14 @@ interface OverlayShadow {
     offsetX?: number;
     /** vertical shadow offset in pixels (positive moves the shadow down) */
     offsetY?: number;
+    /**
+     * shadow spread in pixels; expands (or contracts, when negative) the shadow
+     * silhouette on all sides before blur and offset are applied, mirroring the
+     * spread radius of CSS `box-shadow`. a positive spread keeps the shadow
+     * visible on every side even when the offset is zero. 0 or omitted matches
+     * the previous behavior (pure offset + blur).
+     */
+    spread?: number;
 }
 /**
  * title animation direction
