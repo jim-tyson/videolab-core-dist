@@ -601,11 +601,83 @@ declare class MOVDemuxer extends MP4Demuxer {
 declare function getDemuxerForFile(file: File): IVideoDemuxer;
 
 /**
+ * effect type identifier
+ */
+type EffectType = 'text' | 'emoji' | 'sticker' | 'title' | 'blur';
+/**
+ * shape of a blur overlay
+ */
+type BlurShape = 'rectangle' | 'ellipse';
+/**
+ * shape applied as a clip-path morph to an image overlay.
+ * used for circle, diamond, star, and other geometric shapes.
+ */
+type MorphShape = 'circle' | 'diamond' | 'triangle' | 'star' | 'hexagon' | 'pentagon' | 'cross' | 'arrow';
+/**
+ * border styling for image and video overlays.
+ * all measurements are in output video pixels (the resolution the overlay is
+ * composited at during preview and export). every field is optional so callers
+ * can set just the parts they care about.
+ */
+interface OverlayBorder {
+    /** border thickness in pixels; 0 or omitted means no border is drawn */
+    width?: number;
+    /** CSS color string for the border, e.g. '#ffffff' or 'rgba(0,0,0,0.5)' */
+    color?: string;
+    /** corner radius in pixels; rounds the overlay (and border/shadow) corners */
+    radius?: number;
+}
+/**
+ * drop-shadow styling for image and video overlays.
+ * all measurements are in output video pixels. every field is optional so
+ * callers can set just the parts they care about.
+ */
+interface OverlayShadow {
+    /** CSS color string for the shadow, e.g. 'rgba(0,0,0,0.5)' */
+    color?: string;
+    /** shadow blur radius in pixels */
+    blur?: number;
+    /** horizontal shadow offset in pixels (positive moves the shadow right) */
+    offsetX?: number;
+    /** vertical shadow offset in pixels (positive moves the shadow down) */
+    offsetY?: number;
+}
+/**
+ * title animation direction
+ */
+type TitleAnimationType = 'none' | 'topDown' | 'bottomUp' | 'fromLeft' | 'fromRight' | 'perspectiveCrawl' | 'captionsTop' | 'captionsMiddle' | 'captionsBottom';
+/**
+ * title text alignment
+ */
+type TitleTextAlign = 'left' | 'center' | 'right';
+/**
+ * configuration for text effect
+ */
+interface TextEffectConfig {
+    text: string;
+    font: string;
+    fontSize: number;
+    color: string;
+    bold: boolean;
+    italic: boolean;
+    strikethrough: boolean;
+    shadowEnabled: boolean;
+    shadowColor: string;
+    shadowOffsetX: number;
+    shadowOffsetY: number;
+    shadowBlur: number;
+    outlineEnabled: boolean;
+    outlineColor: string;
+    outlineWidth: number;
+}
+
+/**
  * Tiled image overlay data for compositing onto video frames
  *
  * Represents a static image overlay that should be composited onto video frames
  * during a specific time range.
  */
+
 interface TiledImage {
     /** Raw image data in RGBA format (Uint8Array) */
     data: Uint8Array;
@@ -666,6 +738,10 @@ interface TiledImage {
     gifFrames?: GifFrameData[];
     /** Total loop duration of the animated GIF in milliseconds (sum of all frame delays). */
     gifTotalDurationMs?: number;
+    /** border styling (width, color, corner radius) applied when compositing this overlay */
+    border?: OverlayBorder;
+    /** drop-shadow styling (color, blur, offset) applied when compositing this overlay */
+    shadow?: OverlayShadow;
 }
 /** A single decoded frame from an animated GIF */
 interface GifFrameData {
@@ -678,6 +754,25 @@ interface GifFrameData {
     /** Delay before the next frame in milliseconds */
     delayMs: number;
 }
+/**
+ * A decoded video-overlay frame ready to be composited on top of a base frame.
+ * Position and size are percentages of the base video dimensions (0-100).
+ */
+interface VideoOverlayFrame {
+    bitmap: ImageBitmap;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    isFullscreen: boolean;
+    filterCss?: string;
+    /** border styling (width, color, corner radius) for this overlay */
+    border?: OverlayBorder;
+    /** drop-shadow styling (color, blur, offset) for this overlay */
+    shadow?: OverlayShadow;
+}
+/** Provides the video-overlay frames to composite at a given timeline timestamp. */
+type VideoOverlayProvider = (timelineMs: number) => Promise<VideoOverlayFrame[]>;
 /**
  * Generic interface for video muxing from any video file format
  * Implementations should support specific formats like WebM, MP4, etc.
@@ -1898,6 +1993,31 @@ declare function compositeAndEncodeFrame(sourceFrameBitmap: ImageBitmap, images:
 declare function imageBitmapToRGBA(bitmap: ImageBitmap): Promise<Uint8Array>;
 
 /**
+ * shared helpers for drawing overlays with border, corner radius, and drop
+ * shadow onto a 2D canvas. used by both the image overlay compositor
+ * (frameCompositor) and the video overlay compositor (frameProcessor) so
+ * playback preview and export render styling identically.
+ */
+
+type Canvas2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+interface OverlayStyleOptions {
+    border?: OverlayBorder;
+    shadow?: OverlayShadow;
+}
+/**
+ * checks whether the given options request any visible styling. callers can
+ * skip the styled path entirely when this returns false.
+ */
+declare function hasOverlayStyle(opts?: OverlayStyleOptions): boolean;
+/**
+ * draws an image into the rect [x, y, w, h] applying optional rounded corners,
+ * a drop shadow, and a border. the overlay is treated as a rounded-rectangle
+ * card: the shadow and border follow the rounded corners. caller is
+ * responsible for setting globalAlpha / compositing before calling.
+ */
+declare function drawStyledOverlay(ctx: Canvas2D, bitmap: CanvasImageSource, x: number, y: number, w: number, h: number, opts?: OverlayStyleOptions): void;
+
+/**
  * Frame Composition Service
  *
  * Consolidates the logic for compositing images onto video frames.
@@ -1937,48 +2057,6 @@ declare class FrameCompositionService {
      * Reset composition state (call when reusing service for new video)
      */
     reset(): void;
-}
-
-/**
- * effect type identifier
- */
-type EffectType = 'text' | 'emoji' | 'sticker' | 'title' | 'blur';
-/**
- * shape of a blur overlay
- */
-type BlurShape = 'rectangle' | 'ellipse';
-/**
- * shape applied as a clip-path morph to an image overlay.
- * used for circle, diamond, star, and other geometric shapes.
- */
-type MorphShape = 'circle' | 'diamond' | 'triangle' | 'star' | 'hexagon' | 'pentagon' | 'cross' | 'arrow';
-/**
- * title animation direction
- */
-type TitleAnimationType = 'none' | 'topDown' | 'bottomUp' | 'fromLeft' | 'fromRight' | 'perspectiveCrawl' | 'captionsTop' | 'captionsMiddle' | 'captionsBottom';
-/**
- * title text alignment
- */
-type TitleTextAlign = 'left' | 'center' | 'right';
-/**
- * configuration for text effect
- */
-interface TextEffectConfig {
-    text: string;
-    font: string;
-    fontSize: number;
-    color: string;
-    bold: boolean;
-    italic: boolean;
-    strikethrough: boolean;
-    shadowEnabled: boolean;
-    shadowColor: string;
-    shadowOffsetX: number;
-    shadowOffsetY: number;
-    shadowBlur: number;
-    outlineEnabled: boolean;
-    outlineColor: string;
-    outlineWidth: number;
 }
 
 /** dimensions of a media asset */
@@ -2094,6 +2172,8 @@ interface VideoMediaItem extends FileBackedMediaItem {
     preOverlayFullscreenY?: number;
     preOverlayFullscreenWidth?: number;
     preOverlayFullscreenHeight?: number;
+    overlayBorder?: OverlayBorder;
+    overlayShadow?: OverlayShadow;
 }
 /** audio item on the timeline */
 interface AudioMediaItem extends FileBackedMediaItem {
@@ -2129,6 +2209,8 @@ interface ImageMediaItem extends FileBackedMediaItem {
     preFullscreenWidth?: number;
     preFullscreenHeight?: number;
     blinkIntervalMs?: number;
+    border?: OverlayBorder;
+    shadow?: OverlayShadow;
 }
 /** title card item on the timeline (no file asset) */
 interface TitleMediaItem extends MediaItemBase {
@@ -2375,15 +2457,7 @@ declare class FrameProcessor {
     setCurrentSegmentGuid(guid: string): void;
     setCurrentFilterCss(filterCss: string): void;
     setReversed(value: boolean): void;
-    setVideoOverlayProvider(provider: ((timelineMs: number) => Promise<Array<{
-        bitmap: ImageBitmap;
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-        isFullscreen: boolean;
-        filterCss?: string;
-    }>>) | null): void;
+    setVideoOverlayProvider(provider: VideoOverlayProvider | null): void;
     private videoOverlayEndTimestamps;
     setVideoOverlayEndTimestamps(timestamps: number[]): void;
     private isFirstFrameAfterVideoOverlayEnd;
@@ -3188,6 +3262,8 @@ interface VideoExportSegment {
     overlayWidth?: number;
     overlayHeight?: number;
     isOverlayFullscreen?: boolean;
+    overlayBorder?: OverlayBorder;
+    overlayShadow?: OverlayShadow;
     isTitle?: boolean;
     titleConfig?: TitleConfig;
 }
@@ -3294,7 +3370,7 @@ declare class VideolabComposer {
      */
     addVideoMedia(fileName: string, fileSize: number, startTime: number, duration: number, details: VideoDetails, file?: File, mimeType?: string): string;
     addTitleMedia(fileName: string, startTime: number, duration: number, titleConfig: TitleConfig): string;
-    addImageMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, x: number, y: number, width: number, height: number, zIndex: number, mimeType?: string, effectType?: ImageMediaItem['effectType']): string;
+    addImageMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, x: number, y: number, width: number, height: number, zIndex: number, mimeType?: string, effectType?: ImageMediaItem['effectType'], border?: OverlayBorder, shadow?: OverlayShadow): string;
     addAudioMedia(fileName: string, fileSize: number, file: File, startTimeMs: number, durationMs: number, maxDurationMs: number, volume: number, zIndex: number, mimeType?: string, amplitude?: number, prompt?: string): string;
     /**
      * Attaches a pre-built `AudioChildItem` (e.g. host-extracted video audio) to
@@ -3827,6 +3903,8 @@ interface VideoSegmentInfo {
     overlayWidth?: number;
     overlayHeight?: number;
     isOverlayFullscreen?: boolean;
+    overlayBorder?: OverlayBorder;
+    overlayShadow?: OverlayShadow;
     originalTitleStartMs?: number;
     originalTitleDurationMs?: number;
 }
@@ -4590,4 +4668,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionFromFileOptions, AudioExtractionMemoryBudgetError, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatAudioExtractionError, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionFromFileOptions, AudioExtractionMemoryBudgetError, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type OverlayBorder, type OverlayShadow, type OverlayStyleOptions, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoOverlayFrame, type VideoOverlayProvider, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawStyledOverlay, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatAudioExtractionError, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasOverlayStyle, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };

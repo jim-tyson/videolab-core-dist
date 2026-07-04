@@ -71,13 +71,23 @@ function buildPositionOptions(selected: Position): string {
   ).join('');
 }
 
+/** Converts a #rrggbb hex color and 0-1 alpha into a CSS rgba() string. */
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export function renderVideoOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
       Composites a second video on top of a base video. Pick a base
       video and an overlay video, choose a corner or edge position,
       and use the range slider to choose when the overlay appears.
-      The overlay is sized to ${OVERLAY_SIZE_PCT}% of the base video.
+      In this demo scenario, the overlay is sized to ${OVERLAY_SIZE_PCT}% 
+      of the base video, but you have complete control in the API to 
+      position and size the overlay however you like.
     </p>
 
     <div id="vov-base-host"></div>
@@ -89,6 +99,32 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
     </div>
 
     <div id="vov-range-host"></div>
+
+    <fieldset class="field group-disabled" id="vov-border-group">
+      <legend>
+        <label><input type="checkbox" id="vov-border-enabled" /> Border</label>
+      </legend>
+      <label for="vov-border-width">Width (px)</label>
+      <input type="number" id="vov-border-width" min="0" max="100" value="6" disabled />
+      <label for="vov-border-color">Color</label>
+      <input type="color" id="vov-border-color" value="#ffffff" disabled />
+      <label for="vov-border-radius">Corner radius (px)</label>
+      <input type="number" id="vov-border-radius" min="0" max="400" value="24" disabled />
+    </fieldset>
+
+    <fieldset class="field group-disabled" id="vov-shadow-group">
+      <legend>
+        <label><input type="checkbox" id="vov-shadow-enabled" /> Shadow</label>
+      </legend>
+      <label for="vov-shadow-color">Color</label>
+      <input type="color" id="vov-shadow-color" value="#000000" disabled />
+      <label for="vov-shadow-blur">Blur (px)</label>
+      <input type="number" id="vov-shadow-blur" min="0" max="200" value="24" disabled />
+      <label for="vov-shadow-x">Offset X (px)</label>
+      <input type="number" id="vov-shadow-x" min="-200" max="200" value="12" disabled />
+      <label for="vov-shadow-y">Offset Y (px)</label>
+      <input type="number" id="vov-shadow-y" min="-200" max="200" value="12" disabled />
+    </fieldset>
 
     <button class="action" id="vov-export" disabled>Export with video overlay</button>
   `;
@@ -105,6 +141,47 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
 
   const positionSelect = host.querySelector<HTMLSelectElement>('#vov-position')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#vov-export')!;
+  const borderWidthInput = host.querySelector<HTMLInputElement>('#vov-border-width')!;
+  const borderColorInput = host.querySelector<HTMLInputElement>('#vov-border-color')!;
+  const borderRadiusInput = host.querySelector<HTMLInputElement>('#vov-border-radius')!;
+  const shadowColorInput = host.querySelector<HTMLInputElement>('#vov-shadow-color')!;
+  const shadowBlurInput = host.querySelector<HTMLInputElement>('#vov-shadow-blur')!;
+  const shadowXInput = host.querySelector<HTMLInputElement>('#vov-shadow-x')!;
+  const shadowYInput = host.querySelector<HTMLInputElement>('#vov-shadow-y')!;
+
+  const borderGroup = host.querySelector<HTMLFieldSetElement>('#vov-border-group')!;
+  const borderEnabled = host.querySelector<HTMLInputElement>('#vov-border-enabled')!;
+  const shadowGroup = host.querySelector<HTMLFieldSetElement>('#vov-shadow-group')!;
+  const shadowEnabled = host.querySelector<HTMLInputElement>('#vov-shadow-enabled')!;
+
+  // enables/disables all inputs inside a group based on its toggle checkbox
+  function bindGroupToggle(
+    group: HTMLFieldSetElement,
+    toggle: HTMLInputElement,
+    inputs: HTMLInputElement[]
+  ): void {
+    const sync = (): void => {
+      const on = toggle.checked;
+      for (const input of inputs) {
+        input.disabled = !on;
+      }
+      group.classList.toggle('group-disabled', !on);
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+  }
+
+  bindGroupToggle(borderGroup, borderEnabled, [
+    borderWidthInput,
+    borderColorInput,
+    borderRadiusInput,
+  ]);
+  bindGroupToggle(shadowGroup, shadowEnabled, [
+    shadowColorInput,
+    shadowBlurInput,
+    shadowXInput,
+    shadowYInput,
+  ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
 
@@ -188,11 +265,31 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
         overlayFile.type || 'video/mp4'
       );
 
+      // Border and shadow are expressed in output video pixels. Each group is
+      // only passed to the operation when its enable checkbox is checked.
+      const overlayBorder = borderEnabled.checked
+        ? {
+            width: Number(borderWidthInput.value),
+            color: borderColorInput.value,
+            radius: Number(borderRadiusInput.value),
+          }
+        : undefined;
+      const overlayShadow = shadowEnabled.checked
+        ? {
+            color: hexToRgba(shadowColorInput.value, 0.6),
+            blur: Number(shadowBlurInput.value),
+            offsetX: Number(shadowXInput.value),
+            offsetY: Number(shadowYInput.value),
+          }
+        : undefined;
+
       composer.updateMedia(overlayGuid, {
         overlayX: x,
         overlayY: y,
         overlayWidth: OVERLAY_SIZE_PCT,
         overlayHeight: OVERLAY_SIZE_PCT,
+        overlayBorder,
+        overlayShadow,
       });
 
       statusBar.setProgress(0, 'Exporting');

@@ -65,13 +65,22 @@ function buildPositionOptions(selected: Position): string {
   ).join('');
 }
 
+/** Converts a #rrggbb hex color and 0-1 alpha into a CSS rgba() string. */
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export function renderOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
       Composites an image on top of the video. Pick a corner or edge
       position, and use the range slider to choose when the overlay
-      appears. By default the overlay covers the second half of the
-      video.
+      appears. Options are limited in this demo scenario, but you 
+      have complete control in the API to position and size the overlay
+      however you like.
     </p>
 
     <div id="ov-video-host"></div>
@@ -89,6 +98,32 @@ export function renderOverlayScenario(host: HTMLElement): void {
 
     <div id="ov-range-host"></div>
 
+    <fieldset class="field group-disabled" id="ov-border-group">
+      <legend>
+        <label><input type="checkbox" id="ov-border-enabled" /> Border</label>
+      </legend>
+      <label for="ov-border-width">Width (px)</label>
+      <input type="number" id="ov-border-width" min="0" max="100" value="6" disabled />
+      <label for="ov-border-color">Color</label>
+      <input type="color" id="ov-border-color" value="#ffffff" disabled />
+      <label for="ov-border-radius">Corner radius (px)</label>
+      <input type="number" id="ov-border-radius" min="0" max="400" value="24" disabled />
+    </fieldset>
+
+    <fieldset class="field group-disabled" id="ov-shadow-group">
+      <legend>
+        <label><input type="checkbox" id="ov-shadow-enabled" /> Shadow</label>
+      </legend>
+      <label for="ov-shadow-color">Color</label>
+      <input type="color" id="ov-shadow-color" value="#000000" disabled />
+      <label for="ov-shadow-blur">Blur (px)</label>
+      <input type="number" id="ov-shadow-blur" min="0" max="200" value="24" disabled />
+      <label for="ov-shadow-x">Offset X (px)</label>
+      <input type="number" id="ov-shadow-x" min="-200" max="200" value="12" disabled />
+      <label for="ov-shadow-y">Offset Y (px)</label>
+      <input type="number" id="ov-shadow-y" min="-200" max="200" value="12" disabled />
+    </fieldset>
+
     <button class="action" id="ov-export" disabled>Export with overlay</button>
   `;
 
@@ -105,6 +140,47 @@ export function renderOverlayScenario(host: HTMLElement): void {
   const imageMeta = host.querySelector<HTMLDivElement>('#ov-image-meta')!;
   const positionSelect = host.querySelector<HTMLSelectElement>('#ov-position')!;
   const exportBtn = host.querySelector<HTMLButtonElement>('#ov-export')!;
+  const borderWidthInput = host.querySelector<HTMLInputElement>('#ov-border-width')!;
+  const borderColorInput = host.querySelector<HTMLInputElement>('#ov-border-color')!;
+  const borderRadiusInput = host.querySelector<HTMLInputElement>('#ov-border-radius')!;
+  const shadowColorInput = host.querySelector<HTMLInputElement>('#ov-shadow-color')!;
+  const shadowBlurInput = host.querySelector<HTMLInputElement>('#ov-shadow-blur')!;
+  const shadowXInput = host.querySelector<HTMLInputElement>('#ov-shadow-x')!;
+  const shadowYInput = host.querySelector<HTMLInputElement>('#ov-shadow-y')!;
+
+  const borderGroup = host.querySelector<HTMLFieldSetElement>('#ov-border-group')!;
+  const borderEnabled = host.querySelector<HTMLInputElement>('#ov-border-enabled')!;
+  const shadowGroup = host.querySelector<HTMLFieldSetElement>('#ov-shadow-group')!;
+  const shadowEnabled = host.querySelector<HTMLInputElement>('#ov-shadow-enabled')!;
+
+  // enables/disables all inputs inside a group based on its toggle checkbox
+  function bindGroupToggle(
+    group: HTMLFieldSetElement,
+    toggle: HTMLInputElement,
+    inputs: HTMLInputElement[]
+  ): void {
+    const sync = (): void => {
+      const on = toggle.checked;
+      for (const input of inputs) {
+        input.disabled = !on;
+      }
+      group.classList.toggle('group-disabled', !on);
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+  }
+
+  bindGroupToggle(borderGroup, borderEnabled, [
+    borderWidthInput,
+    borderColorInput,
+    borderRadiusInput,
+  ]);
+  bindGroupToggle(shadowGroup, shadowEnabled, [
+    shadowColorInput,
+    shadowBlurInput,
+    shadowXInput,
+    shadowYInput,
+  ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
 
@@ -175,6 +251,24 @@ export function renderOverlayScenario(host: HTMLElement): void {
       const overlayDurationMs = Math.max(0, range.endMs - range.startMs);
       const { x, y } = positionToXY(positionSelect.value as Position);
 
+      // Border and shadow are expressed in output video pixels. Each group is
+      // only passed to the operation when its enable checkbox is checked.
+      const border = borderEnabled.checked
+        ? {
+            width: Number(borderWidthInput.value),
+            color: borderColorInput.value,
+            radius: Number(borderRadiusInput.value),
+          }
+        : undefined;
+      const shadow = shadowEnabled.checked
+        ? {
+            color: hexToRgba(shadowColorInput.value, 0.6),
+            blur: Number(shadowBlurInput.value),
+            offsetX: Number(shadowXInput.value),
+            offsetY: Number(shadowYInput.value),
+          }
+        : undefined;
+
       composer.addImageMedia(
         imageFile.name,
         imageFile.size,
@@ -186,7 +280,10 @@ export function renderOverlayScenario(host: HTMLElement): void {
         OVERLAY_WIDTH_PCT,
         OVERLAY_HEIGHT_PCT,
         /* zIndex */ 1,
-        imageFile.type || 'image/png'
+        imageFile.type || 'image/png',
+        /* effectType */ undefined,
+        border,
+        shadow
       );
 
       statusBar.setProgress(0, 'Exporting');
