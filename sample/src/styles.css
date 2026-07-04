@@ -162,6 +162,39 @@ main p.desc {
   color: #888;
 }
 
+/* fieldset groups (e.g. Border, Shadow) share the label typography so their
+   titles match the rest of the form instead of the oversized browser default. */
+fieldset.field {
+  border: 1px solid #444;
+  border-radius: 4px;
+}
+
+.field legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: #cccccc;
+  padding: 0 4px;
+}
+
+.field legend label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cccccc;
+}
+
+.field input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.field.group-disabled label {
+  color: #777;
+}
+
 button.action {
   background: #0e639c;
   color: #fff;
