@@ -649,6 +649,13 @@ interface OverlayShadow {
      * the previous behavior (pure offset + blur).
      */
     spread?: number;
+    /**
+     * shadow intensity multiplier; strengthens (or weakens) how dark the shadow
+     * reads by accumulating multiple shadow passes. 1 or omitted matches the
+     * previous single-pass behavior, values above 1 darken the shadow and values
+     * between 0 and 1 lighten it. clamped to a minimum of 0.
+     */
+    intensity?: number;
 }
 /**
  * title animation direction
