@@ -122,6 +122,10 @@ export function renderOverlayScenario(host: HTMLElement): void {
       <input type="number" id="ov-shadow-x" min="-200" max="200" value="12" disabled />
       <label for="ov-shadow-y">Offset Y (px)</label>
       <input type="number" id="ov-shadow-y" min="-200" max="200" value="12" disabled />
+      <label for="ov-shadow-spread">Spread (px)</label>
+      <input type="number" id="ov-shadow-spread" min="-200" max="200" value="0" disabled />
+      <label for="ov-shadow-intensity">Intensity</label>
+      <input type="number" id="ov-shadow-intensity" min="0" max="5" step="0.5" value="1" disabled />
     </fieldset>
 
     <button class="action" id="ov-export" disabled>Export with overlay</button>
@@ -147,6 +151,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
   const shadowBlurInput = host.querySelector<HTMLInputElement>('#ov-shadow-blur')!;
   const shadowXInput = host.querySelector<HTMLInputElement>('#ov-shadow-x')!;
   const shadowYInput = host.querySelector<HTMLInputElement>('#ov-shadow-y')!;
+  const shadowSpreadInput = host.querySelector<HTMLInputElement>('#ov-shadow-spread')!;
+  const shadowIntensityInput = host.querySelector<HTMLInputElement>('#ov-shadow-intensity')!;
 
   const borderGroup = host.querySelector<HTMLFieldSetElement>('#ov-border-group')!;
   const borderEnabled = host.querySelector<HTMLInputElement>('#ov-border-enabled')!;
@@ -180,6 +186,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
     shadowBlurInput,
     shadowXInput,
     shadowYInput,
+    shadowSpreadInput,
+    shadowIntensityInput,
   ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
@@ -266,6 +274,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
             blur: Number(shadowBlurInput.value),
             offsetX: Number(shadowXInput.value),
             offsetY: Number(shadowYInput.value),
+            spread: Number(shadowSpreadInput.value),
+            intensity: Number(shadowIntensityInput.value),
           }
         : undefined;
 

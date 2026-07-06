@@ -124,6 +124,10 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
       <input type="number" id="vov-shadow-x" min="-200" max="200" value="12" disabled />
       <label for="vov-shadow-y">Offset Y (px)</label>
       <input type="number" id="vov-shadow-y" min="-200" max="200" value="12" disabled />
+      <label for="vov-shadow-spread">Spread (px)</label>
+      <input type="number" id="vov-shadow-spread" min="-200" max="200" value="0" disabled />
+      <label for="vov-shadow-intensity">Intensity</label>
+      <input type="number" id="vov-shadow-intensity" min="0" max="5" step="0.5" value="1" disabled />
     </fieldset>
 
     <button class="action" id="vov-export" disabled>Export with video overlay</button>
@@ -148,6 +152,8 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
   const shadowBlurInput = host.querySelector<HTMLInputElement>('#vov-shadow-blur')!;
   const shadowXInput = host.querySelector<HTMLInputElement>('#vov-shadow-x')!;
   const shadowYInput = host.querySelector<HTMLInputElement>('#vov-shadow-y')!;
+  const shadowSpreadInput = host.querySelector<HTMLInputElement>('#vov-shadow-spread')!;
+  const shadowIntensityInput = host.querySelector<HTMLInputElement>('#vov-shadow-intensity')!;
 
   const borderGroup = host.querySelector<HTMLFieldSetElement>('#vov-border-group')!;
   const borderEnabled = host.querySelector<HTMLInputElement>('#vov-border-enabled')!;
@@ -181,6 +187,8 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
     shadowBlurInput,
     shadowXInput,
     shadowYInput,
+    shadowSpreadInput,
+    shadowIntensityInput,
   ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
@@ -280,6 +288,8 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
             blur: Number(shadowBlurInput.value),
             offsetX: Number(shadowXInput.value),
             offsetY: Number(shadowYInput.value),
+            spread: Number(shadowSpreadInput.value),
+            intensity: Number(shadowIntensityInput.value),
           }
         : undefined;
 
