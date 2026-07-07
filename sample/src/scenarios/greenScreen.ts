@@ -136,8 +136,8 @@ export function renderGreenScreenScenario(host: HTMLElement): void {
     <label for="gs-softness">Edge softness: <span id="gs-softness-val">15</span></label>
     <input type="range" id="gs-softness" min="0" max="100" value="15" />
 
-    <label for="gs-spill">Spill suppression: <span id="gs-spill-val">50</span></label>
-    <input type="range" id="gs-spill" min="0" max="100" value="50" />
+    <label for="gs-spill">Spill suppression: <span id="gs-spill-val">10</span></label>
+    <input type="range" id="gs-spill" min="0" max="100" value="10" />
   `;
   host.appendChild(controls);
 
