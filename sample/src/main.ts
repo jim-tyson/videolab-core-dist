@@ -22,6 +22,7 @@ import { renderBleepsScenario } from './scenarios/bleeps';
 import { renderClipScenario } from './scenarios/clip';
 import { renderConverterScenario } from './scenarios/converter';
 import { renderFiltersScenario } from './scenarios/filters';
+import { renderGreenScreenScenario } from './scenarios/greenScreen';
 import { renderFreezeScenario } from './scenarios/freeze';
 import { renderExtractScenario } from './scenarios/extract';
 import { renderExtractAudioScenario } from './scenarios/extractAudio';
@@ -42,6 +43,7 @@ import bleepsSource from './scenarios/bleeps.ts?raw';
 import clipSource from './scenarios/clip.ts?raw';
 import converterSource from './scenarios/converter.ts?raw';
 import filtersSource from './scenarios/filters.ts?raw';
+import greenScreenSource from './scenarios/greenScreen.ts?raw';
 import freezeSource from './scenarios/freeze.ts?raw';
 import extractSource from './scenarios/extract.ts?raw';
 import extractAudioSource from './scenarios/extractAudio.ts?raw';
@@ -109,6 +111,7 @@ const scenarios: Scenario[] = [
   { id: 'extract', label: 'Extract frames', icon: '\u25A6\uFE0E', render: renderExtractScenario, source: extractSource },
   { id: 'filters', label: 'Filters', icon: '\u25D0\uFE0E', render: renderFiltersScenario, source: filtersSource },
   { id: 'freeze', label: 'Freeze frame', icon: '\u2744\uFE0E', render: renderFreezeScenario, source: freezeSource },
+  { id: 'green-screen', label: 'Green screen', icon: '\u25A9\uFE0E', render: renderGreenScreenScenario, source: greenScreenSource },
   { id: 'overlay', label: 'Image overlay', icon: '\u25A3\uFE0E', render: renderOverlayScenario, source: imageOverlaySource },
   { id: 'audio', label: 'Replace audio', icon: '\u266B\uFE0E', render: renderAudioScenario, source: audioSource },
   { id: 'reverse', label: 'Reverse', icon: '\u21A9\uFE0E', render: renderReverseScenario, source: reverseSource },

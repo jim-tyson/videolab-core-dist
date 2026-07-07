@@ -29,6 +29,12 @@ export interface ExportEstimateOverrides {
    * audio-transcode-remux. Implies `canRemux: true`.
    */
   remuxStrategy?: RemuxStrategy | null;
+  /** Whether the export applies a green screen (chroma key) effect. */
+  hasChromaKey?: boolean;
+  /** Fraction (0-1) of the clip duration the green screen keying covers. */
+  chromaKeyDurationFraction?: number;
+  /** Fraction (0-1) of the frame area the green screen region covers. */
+  chromaKeyRegionFraction?: number;
 }
 
 export interface ExportEstimate {
