@@ -4054,6 +4054,7 @@ declare class VideoExporter {
     private isOverlaySegment;
     private isBaseSegment;
     private getOverlaySegmentsInRange;
+    private mapChromaKeyToTimeline;
     private getOverlayEndTimestamps;
     private createVideoOverlayProvider;
     private checkAborted;
