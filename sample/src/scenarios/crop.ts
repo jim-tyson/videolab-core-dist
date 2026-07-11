@@ -1,17 +1,18 @@
 /**
  * Scenario - Crop a region of a video.
  *
- * Pick a video, choose an export range with the slider, and draw a rectangle
- * over the preview to select the region to keep. On export each frame is drawn
- * as the selected region, centered on a black background.
+ * Pick a video, choose a range with the slider, and draw a rectangle over the
+ * preview to select the region to keep. The whole video is always exported; the
+ * range only decides which frames are cropped.
  *
  * The output frame is sized one of two ways:
  *
  *  - Partial range (not the whole clip): the output keeps the source video's
- *    frame size. The cropped region is drawn centered on black at native size.
+ *    frame size. Frames inside the range are drawn as the cropped region
+ *    centered on black at native size; frames outside the range are unaffected.
  *  - Whole clip: the output is a standard resolution close to the region
- *    (portrait or landscape based on the region's shape). The region is drawn
- *    centered on black.
+ *    (portrait or landscape based on the region's shape). Every frame is drawn
+ *    as the region centered on black.
  */
 
 import { VideolabComposer, pickStandardCropSize } from '@videolab/core';
@@ -35,11 +36,12 @@ const WHOLE_CLIP_EPSILON_MS = 20;
 export function renderCropScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
-      Crops a rectangular region out of a video. Pick a video, set the export
-      range with the slider, then draw the region on the preview. Each exported
-      frame shows the region centered on a black background. Exporting the whole
-      clip produces a standard-size frame close to the region; exporting a
-      partial range keeps the source frame size.
+      Crops a rectangular region out of a video. Pick a video, set the crop
+      range with the slider, then draw the region on the preview. The whole
+      video is exported; only frames inside the range are cropped onto black,
+      frames outside it are left unaffected. Cropping the whole clip produces a
+      standard-size frame close to the region; a partial range keeps the source
+      frame size.
     </p>
   `;
 
@@ -49,17 +51,17 @@ export function renderCropScenario(host: HTMLElement): void {
 
   const exportEstimate = createExportEstimate();
 
-  // reflect the selected range (partial exports run shorter) and the chosen
-  // output size (whole-clip crops render at a standard size). crop always
-  // transcodes, so willTranscode is forced true. crop adds no meaningful
-  // per-frame cost beyond a centered drawImage, so no extra multiplier.
+  // the whole video is always exported, so the estimate runs the full duration.
+  // the chosen output size depends on the crop range (whole-clip crops render at
+  // a standard size). crop always transcodes, so willTranscode is forced true.
+  // crop adds no meaningful per-frame cost beyond a centered drawImage, so no
+  // extra multiplier.
   function refreshEstimate(): void {
     if (!videoDetails) {
       exportEstimate.update(null);
       return;
     }
-    const durationMs =
-      Math.max(0, range.endMs - range.startMs) || videoDetails.duration;
+    const durationMs = videoDetails.duration;
     const isWholeClip =
       range.startMs <= WHOLE_CLIP_EPSILON_MS &&
       range.endMs >= videoDetails.duration - WHOLE_CLIP_EPSILON_MS;
@@ -79,7 +81,7 @@ export function renderCropScenario(host: HTMLElement): void {
   }
 
   const range = createTimeRangeSlider({
-    label: 'Export range',
+    label: 'Crop range',
     onChange: () => refreshEstimate(),
   });
 
@@ -178,13 +180,16 @@ export function renderCropScenario(host: HTMLElement): void {
       // ============================================================
       const startMs = range.startMs;
       const endMs = range.endMs;
-      const durationMs = endMs - startMs;
 
       // whole clip when the range spans the full duration (within a small
-      // rounding tolerance). this decides how the output frame is sized.
+      // rounding tolerance). this decides how the output frame is sized and
+      // whether the crop is time-limited.
       const isWholeClip =
         startMs <= WHOLE_CLIP_EPSILON_MS &&
         endMs >= videoDetails.duration - WHOLE_CLIP_EPSILON_MS;
+
+      // always export the whole video; the range only limits which frames crop.
+      const durationMs = videoDetails.duration;
 
       const composer = new VideolabComposer('Crop sample');
       const videoGuid = composer.addVideoMedia(
@@ -197,15 +202,17 @@ export function renderCropScenario(host: HTMLElement): void {
         videoFile.type || 'video/mp4'
       );
 
-      // trim to the selected export range and attach the crop region.
+      // attach the crop region. for a partial range, limit cropping to that
+      // range (frames outside it are left unaffected); for the whole clip, omit
+      // the range so every frame is cropped.
       const crop: CropConfig = {
         x1: region.x1,
         y1: region.y1,
         x2: region.x2,
         y2: region.y2,
+        ...(isWholeClip ? {} : { startMs, endMs }),
       };
       composer.updateMedia(videoGuid, {
-        trimStartMs: startMs,
         durationMs,
         crop,
       });
