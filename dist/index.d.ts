@@ -719,6 +719,23 @@ interface ChromaKeyConfig {
     backgroundImageFileName?: string;
 }
 /**
+ * crop configuration for a video media item. during export the selected region
+ * (in source video pixels) is drawn centered on a black background sized to the
+ * export output dimensions. the region spans the top-left corner (x1, y1) to the
+ * bottom-right corner (x2, y2). if the region is larger than the output frame it
+ * is scaled down to fit while preserving its aspect ratio.
+ */
+interface CropConfig {
+    /** left edge x in source video pixels */
+    x1: number;
+    /** top edge y in source video pixels */
+    y1: number;
+    /** right edge x in source video pixels */
+    x2: number;
+    /** bottom edge y in source video pixels */
+    y2: number;
+}
+/**
  * title animation direction
  */
 type TitleAnimationType = 'none' | 'topDown' | 'bottomUp' | 'fromLeft' | 'fromRight' | 'perspectiveCrawl' | 'captionsTop' | 'captionsMiddle' | 'captionsBottom';
@@ -2044,7 +2061,7 @@ interface CompositedImage extends TiledImage {
  * @param chromaKeyBackground - Optional background image shown through the keyed regions
  * @returns A new ImageBitmap with composited images
  */
-declare function compositeImagesOnFrame(sourceFrame: VideoFrame | ImageBitmap, images: CompositedImage[], videoWidth: number, videoHeight: number, filterCss?: string, frameTimestampMs?: number, totalDurationMs?: number, watermarkEnabled?: boolean, videoRevealScale?: number, unlicensedWatermark?: boolean, chromaKey?: ChromaKeyConfig, chromaKeyBackground?: ImageBitmap | null): Promise<ImageBitmap>;
+declare function compositeImagesOnFrame(sourceFrame: VideoFrame | ImageBitmap, images: CompositedImage[], videoWidth: number, videoHeight: number, filterCss?: string, frameTimestampMs?: number, totalDurationMs?: number, watermarkEnabled?: boolean, videoRevealScale?: number, unlicensedWatermark?: boolean, chromaKey?: ChromaKeyConfig, chromaKeyBackground?: ImageBitmap | null, crop?: CropConfig): Promise<ImageBitmap>;
 /**
  * Creates an ImageBitmap from raw RGBA data
  *
@@ -2258,6 +2275,7 @@ interface VideoMediaItem extends FileBackedMediaItem {
     overlayBorder?: OverlayBorder;
     overlayShadow?: OverlayShadow;
     chromaKey?: ChromaKeyConfig;
+    crop?: CropConfig;
 }
 /** audio item on the timeline */
 interface AudioMediaItem extends FileBackedMediaItem {
@@ -2518,6 +2536,7 @@ declare class FrameProcessor {
     private currentFilterCss;
     private currentChromaKey;
     private chromaKeyBackground;
+    private currentCrop;
     private totalDurationMs;
     private watermarkEnabled;
     private unlicensedWatermark;
@@ -2543,6 +2562,7 @@ declare class FrameProcessor {
     setCurrentSegmentGuid(guid: string): void;
     setCurrentFilterCss(filterCss: string): void;
     setCurrentChromaKey(config: ChromaKeyConfig | undefined): Promise<void>;
+    setCurrentCrop(config: CropConfig | undefined): void;
     private chromaKeyAppliesAt;
     setReversed(value: boolean): void;
     setVideoOverlayProvider(provider: VideoOverlayProvider | null): void;
@@ -3353,6 +3373,7 @@ interface VideoExportSegment {
     overlayBorder?: OverlayBorder;
     overlayShadow?: OverlayShadow;
     chromaKey?: ChromaKeyConfig;
+    crop?: CropConfig;
     isTitle?: boolean;
     titleConfig?: TitleConfig;
 }
@@ -3995,6 +4016,7 @@ interface VideoSegmentInfo {
     overlayBorder?: OverlayBorder;
     overlayShadow?: OverlayShadow;
     chromaKey?: ChromaKeyConfig;
+    crop?: CropConfig;
     originalTitleStartMs?: number;
     originalTitleDurationMs?: number;
 }
@@ -4584,6 +4606,46 @@ declare function estimateExportTimeForVideo(details: VideoDetails, options?: Est
 declare function buildResolutionPresets(sourceWidth: number, sourceHeight: number): ExportResolution[];
 
 /**
+ * Crop helpers.
+ *
+ * When the entire video is cropped and exported, the output frame is sized to a
+ * standard resolution close to the selected region rather than the source frame.
+ * `pickStandardCropSize` chooses that resolution, and `computeCropDrawRect`
+ * places the region centered on a black background within any output frame.
+ */
+
+/** a discrete output frame size in pixels */
+interface CropSize {
+    width: number;
+    height: number;
+}
+/**
+ * standard 16:9 landscape frame sizes, smallest to largest. the portrait
+ * variants are the same pairs with width/height swapped.
+ */
+declare const STANDARD_LANDSCAPE_SIZES: readonly CropSize[];
+/**
+ * pick a standard output frame size close to a cropped region. the region's
+ * orientation (portrait when taller than wide, otherwise landscape) selects the
+ * family of sizes; the smallest size whose width and height both cover the
+ * region is returned so the region fits centered at native scale. when the
+ * region is larger than every standard size, the largest size is returned.
+ */
+declare function pickStandardCropSize(regionWidth: number, regionHeight: number): CropSize;
+/**
+ * compute where a cropped region is drawn within an output frame. the region is
+ * centered and scaled down to fit when larger than the frame, preserving its
+ * aspect ratio; smaller regions keep their native size. this mirrors the draw
+ * performed by the export compositor.
+ */
+declare function computeCropDrawRect(crop: CropConfig, outputWidth: number, outputHeight: number): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+};
+
+/**
  * Universal Transition Timing Algorithm
  * Applies a consistent easing curve across all transitions
  */
@@ -4789,4 +4851,4 @@ declare class ProcessingLogger {
 }
 declare const processingLogger: ProcessingLogger;
 
-export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionFromFileOptions, AudioExtractionMemoryBudgetError, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type ChromaKeyConfig, type ChromaKeyRegion, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type OverlayBorder, type OverlayShadow, type OverlayStyleOptions, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoOverlayFrame, type VideoOverlayProvider, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawStyledOverlay, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatAudioExtractionError, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasOverlayStyle, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
+export { type AnyFileAsset, type AssetResolver, type AssetSize, type AudioChildItem, AudioDecoderService, AudioEncoderService, type AudioExportTrack, type AudioExtractionFromFileOptions, AudioExtractionMemoryBudgetError, type AudioExtractionOptions, AudioExtractionService, type AudioFileAsset, type AudioMediaItem, AudioMixer, AudioProcessor, BITRATE_PRESETS, type BitratePreset, type BleepChildItem, type BleepKind, type BlurShape, type ChromaKeyConfig, type ChromaKeyRegion, type CodecCapabilities, type EncodedFrame as CodecEncodedFrame, type CodecEncoderOptions, CodecService, type CompositedImage, type ConvertOverrides, type CropConfig, type CropSize, type DecodedFrame, type DecodedVideoFrame, type DemuxerFeatures, type EffectType, type EncodedFrame$1 as EncodedFrame, type EncodedFrameData, type EncoderConfig, type EncoderLatencyMode, type EncoderServiceConfig, type EstimateExportTimeForVideoOptions, type EstimateExportTimeOptions, type ExportResolution, type ExtractedAudio, FPS_PRESETS, type FileAsset, type FileAssetTrack, type FileAssetType, type FileBackedMediaItem, type FontResolver, type FrameChildItem, FrameCompositionService, FrameDecoder, FrameDecoderManager, FrameEncoder, type FrameExtractionOptions, type FrameProcessingOptions, type FrameProcessingProgress, FrameProcessor, type FrameProcessorConfig, H264_CODEC_FALLBACKS, type IVideoCodec, type IVideoDemuxer, type IVideoMuxer, type ImageFileAsset, type ImageMediaItem, type IsRemuxableOptions, type LibraryConfig, type LibraryLogger, type LibraryMessage, type LibraryMessageType, type LibraryProgressInfo, type LicenseInfo, type LicenseStatus, type LoadedAudio, MAX_CONTENT_ZINDEX, MAX_DROPPED_AUDIO_ZINDEX, MAX_VOLUME, MKVDemuxer, MOVDemuxer, type MP3Frame, type MP3Info, MP3Parser, MP4Demuxer, MP4Muxer, type MediaItem, type MediaItemBase, type MorphShape, type OutputFormatDecision, type OverlayBorder, type OverlayShadow, type OverlayStyleOptions, type PlayableFileAsset, type ProcessFramesResult, type ProgressCallback$1 as ProgressCallback, type ProjectData, type RawAudioBuffers, type RemuxOptions, type RemuxProgressCallback, type RemuxResult, type RemuxStrategy, type RequestedFrameRange, type RunExportOptions, type RunExportProgress, type RunExportResult, SPLIT_ID, STANDARD_LANDSCAPE_SIZES, type StreamingType, type TextEffectConfig, type TiledImage, type TimelineAudioMedia, type TimelineImageMedia, type TimelineItem, type TimelineVideoMedia, type TintColor, type TitleAnimationType, TitleCardRenderer, type TitleConfig, type TitleMediaItem, type TitleTextAlign, type TrackInfo, type TransitionChildItem, type TransitionType, VideoAnalyzer, type VideoAssetDetails, type VideoChildItem, type VideoCodecType, type VideoDetails, type VideoExportOptions, type VideoExportSegment, VideoExporter, type VideoFileAsset, type VideoFilterType, type VideoFrame$1 as VideoFrame, type VideoMediaItem, type VideoOverlayFrame, type VideoOverlayProvider, type VideoProcessingInfo, type VideoProcessingSourceFile, type VideoSegmentInfo, VideoTranscoder, VideolabComposer, type VideolabComposerEvent, type VideolabComposerEventKind, type VideolabComposerListener, type WatermarkOptions, WebMDemuxer, WebMMuxer, applyMorphClipToCanvas, awaitLicenseReady, base64ToUint8Array, bitmapToDataUrl, buildResolutionPresets, buildVideoFilterCss, calculateRevealRect, calculateRevealScale, calculateTransitionProgress, calculateWipeCoverage, checkTranscodingSupport, compositeAndEncodeFrame, compositeImagesOnFrame, computeCropDrawRect, configure, convertToAudioBuffer, createImageBitmapFromRGBA, createLoadingPlaceholder, decodeGifFrames, decodedFrameToDataUrl, detectOutputFormat, drawStyledOverlay, drawWatermark, estimateExportTime, estimateExportTimeForVideo, estimateProcessingTime, fileAssetToVideoDetails, formatAudioExtractionError, formatFps, generateGuid, getAssetResolver, getAudioAmplitude, getAudioDuration, getAudioMetadata, getCodecLabel, getDemuxerForFile, getEncoderCodec, getFileExtension, getFontResolver, getLicenseStatus, getLogger, getMorphClipPath, getOverlaysAtTime, getVideoAudioAmplitude, getWebCodecsCodec, hasAnyOverlays, hasOverlayStyle, hasSourceLengthConstraint, imageBitmapToRGBA, isEndTransition, isH264Codec, isH265Codec, isMp4Source, isRemuxCandidateSource, isRemuxable, isStartTransition, isWebMSource, mediaItemsToTiledImages, outputExtensionFor, parseBlurFilter, parseTintFilter, pickStandardCropSize, probeRemuxStrategy, processingLogger, remuxFile, requiresReencode, resetWatermarkCache, resolveGifFrameIndex, runExport, uint8ArrayToBase64, validateLicense, videoDetailsToFileAsset };
