@@ -724,6 +724,11 @@ interface ChromaKeyConfig {
  * export output dimensions. the region spans the top-left corner (x1, y1) to the
  * bottom-right corner (x2, y2). if the region is larger than the output frame it
  * is scaled down to fit while preserving its aspect ratio.
+ *
+ * an optional time range (startMs/endMs) limits cropping to part of the clip.
+ * when a range is set the whole video is exported, but only frames inside the
+ * range are cropped onto black; frames outside the range are left unaffected.
+ * when no range is set every frame of the clip is cropped.
  */
 interface CropConfig {
     /** left edge x in source video pixels */
@@ -734,6 +739,17 @@ interface CropConfig {
     x2: number;
     /** bottom edge y in source video pixels */
     y2: number;
+    /**
+     * start of the time range (milliseconds, on the video's own timeline) where
+     * cropping is active. omitted means the range is open at the start.
+     */
+    startMs?: number;
+    /**
+     * end of the time range (milliseconds, on the video's own timeline) where
+     * cropping is active. omitted means the range is open at the end. frames
+     * outside [startMs, endMs) are rendered without cropping.
+     */
+    endMs?: number;
 }
 /**
  * title animation direction
@@ -2563,6 +2579,7 @@ declare class FrameProcessor {
     setCurrentFilterCss(filterCss: string): void;
     setCurrentChromaKey(config: ChromaKeyConfig | undefined): Promise<void>;
     setCurrentCrop(config: CropConfig | undefined): void;
+    private cropAppliesAt;
     private chromaKeyAppliesAt;
     setReversed(value: boolean): void;
     setVideoOverlayProvider(provider: VideoOverlayProvider | null): void;
@@ -4077,6 +4094,7 @@ declare class VideoExporter {
     private isBaseSegment;
     private getOverlaySegmentsInRange;
     private mapChromaKeyToTimeline;
+    private mapCropToTimeline;
     private getOverlayEndTimestamps;
     private createVideoOverlayProvider;
     private checkAborted;
