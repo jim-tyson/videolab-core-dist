@@ -17,6 +17,8 @@ export interface ExportEstimateOverrides {
   width?: number;
   /** Override the export height (defaults to the source video height). */
   height?: number;
+  /** Override the duration to estimate (defaults to the source duration). */
+  durationMs?: number;
   /** Override the export frame rate (defaults to the source frame rate). */
   frameRate?: number;
   /** Pass false when the export is known to be a pure passthrough/remux. */
