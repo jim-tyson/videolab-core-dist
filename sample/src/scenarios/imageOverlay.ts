@@ -9,6 +9,7 @@ import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createExportEstimate } from '../components/exportEstimate';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
+import { createSlider } from '../components/slider';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -77,10 +78,10 @@ export function renderOverlayScenario(host: HTMLElement): void {
   host.innerHTML = `
     <p class="desc">
       Composites an image on top of the video. Pick a corner or edge
-      position, and use the range slider to choose when the overlay
-      appears. Options are limited in this demo scenario, but you 
-      have complete control in the API to position and size the overlay
-      however you like.
+      position, use the rotation slider to angle the overlay, and use
+      the range slider to choose when the overlay appears. Options are
+      limited in this demo scenario, but you have complete control in
+      the API to position, size, and rotate the overlay however you like.
     </p>
 
     <div id="ov-video-host"></div>
@@ -95,6 +96,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
       <label for="ov-position">Position</label>
       <select id="ov-position">${buildPositionOptions('bottom-right')}</select>
     </div>
+
+    <div id="ov-rotation-host"></div>
 
     <div id="ov-range-host"></div>
 
@@ -191,6 +194,16 @@ export function renderOverlayScenario(host: HTMLElement): void {
   ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
+
+  const rotationSlider = createSlider({
+    label: 'Rotation',
+    min: -180,
+    max: 180,
+    step: 1,
+    value: 0,
+    format: (v) => `${v}\u00b0`,
+  });
+  host.querySelector<HTMLDivElement>('#ov-rotation-host')!.replaceWith(rotationSlider.element);
 
   const range = createTimeRangeSlider({
     label: 'Overlay visible range',
@@ -293,7 +306,8 @@ export function renderOverlayScenario(host: HTMLElement): void {
         imageFile.type || 'image/png',
         /* effectType */ undefined,
         border,
-        shadow
+        shadow,
+        rotationSlider.value || undefined
       );
 
       statusBar.setProgress(0, 'Exporting');

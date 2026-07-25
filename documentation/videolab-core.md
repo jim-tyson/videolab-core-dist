@@ -331,7 +331,7 @@ const videoGuid = composer.addVideoMedia(
 );
 ```
 
-#### `addImageMedia(fileName, fileSize, file, startTimeMs, durationMs, x, y, width, height, zIndex, mimeType?, effectType?) → string`
+#### `addImageMedia(fileName, fileSize, file, startTimeMs, durationMs, x, y, width, height, zIndex, mimeType?, effectType?, border?, shadow?, rotation?) → string`
 
 Adds an `ImageMediaItem` at a fixed position. `x`, `y`, `width`, `height` are percentages of the base video (0–100). `zIndex` is supplied explicitly (not auto-computed).
 
@@ -507,6 +507,7 @@ interface VideoMediaItem extends FileBackedMediaItem {
   overlayY?: number;
   overlayWidth?: number;
   overlayHeight?: number;
+  overlayRotation?: number;            // degrees, rotated around the overlay's center
   isOverlayFullscreen?: boolean;
   preOverlayFullscreenX?: number;     // restored when toggling fullscreen off
   preOverlayFullscreenY?: number;
@@ -769,6 +770,7 @@ interface VideoExportSegment {
   isReversed?: boolean;
   overlayX?: number; overlayY?: number;
   overlayWidth?: number; overlayHeight?: number;
+  overlayRotation?: number;
   isOverlayFullscreen?: boolean;
   isTitle?: boolean;
   titleConfig?: TitleConfig;
@@ -1038,6 +1040,7 @@ import {
   resetWatermarkCache,
   decodeGifFrames,
   resolveGifFrameIndex,
+  renderTextEffectToImage,
   bitmapToDataUrl,
   decodedFrameToDataUrl,
   createLoadingPlaceholder,
@@ -1053,6 +1056,7 @@ Key responsibilities:
 - **`FrameProcessor`** - orchestrates decode → composite → encode for one shared encoder instance per export.
 - **`drawWatermark` / `resetWatermarkCache`** - bottom-right watermark renderer. Uses `AssetResolver.resolveWatermarkImage()`.
 - **`decodeGifFrames` / `resolveGifFrameIndex`** - animated GIF support for overlays.
+- **`renderTextEffectToImage`** - rasterizes a `TextEffectConfig` to a transparent PNG (`{ blob, width, height }`), so hosts can build a positioned text overlay (`ImageMediaItem` with `effectType: 'text'`) without reimplementing canvas text rendering. Unlike title cards, positioned text overlays are plain image overlays: rasterize once, then `addImageMedia(..., effectType: 'text', ...)`. Honors the host's `FontResolver`, if configured.
 
 ### Watermark options
 
@@ -1063,6 +1067,33 @@ interface WatermarkOptions {
   paddingBottom?: number;  // default 3 px
   heightFraction?: number; // default 0.055 (5.5% of video height)
 }
+```
+
+### Text overlay rasterization
+
+```ts
+function renderTextEffectToImage(config: TextEffectConfig): Promise<RenderedTextImage>;
+
+interface RenderedTextImage {
+  blob: Blob;
+  width: number;
+  height: number;
+}
+```
+
+Typical host usage, positioning the rendered text as a rotatable image overlay:
+
+```ts
+const rendered = await renderTextEffectToImage(textEffectConfig);
+const file = new File([rendered.blob], 'text-overlay.png', { type: 'image/png' });
+const overlayGuid = composer.addImageMedia(
+  file.name, file.size, file,
+  startMs, durationMs,
+  x, y, widthPct, heightPct,
+  zIndex, 'image/png', 'text',
+  undefined, undefined, rotation
+);
+composer.updateMedia(overlayGuid, { textEffectConfig });
 ```
 
 ---
@@ -1504,6 +1535,7 @@ FrameDecoder, FrameDecoderManager, FrameEncoder, FrameProcessor,
   mediaItemsToTiledImages, getOverlaysAtTime, hasAnyOverlays,
   drawWatermark, resetWatermarkCache,
   decodeGifFrames, resolveGifFrameIndex,
+  renderTextEffectToImage,
   bitmapToDataUrl, decodedFrameToDataUrl, createLoadingPlaceholder
 AudioDecoderService, AudioEncoderService, AudioMixer, AudioProcessor,
   AudioExtractionService, convertToAudioBuffer, MP3Parser
@@ -1555,7 +1587,7 @@ TitleConfig, TransitionType, VideoFilterType, TintColor, ProjectData,
 BlurShape, MorphShape, TextEffectConfig, EffectType,
 TitleAnimationType, TitleTextAlign,
 
-CompositedImage, WatermarkOptions,
+CompositedImage, WatermarkOptions, RenderedTextImage,
 LoadedAudio, RawAudioBuffers, AudioExtractionOptions, ExtractedAudio,
 MP3Frame, MP3Info,
 
