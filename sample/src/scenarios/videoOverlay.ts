@@ -14,6 +14,7 @@ import { createStatusBar } from '../components/statusBar';
 import { createVideoPicker } from '../components/videoPicker';
 import { createExportEstimate } from '../components/exportEstimate';
 import { createTimeRangeSlider } from '../components/timeRangeSlider';
+import { createSlider } from '../components/slider';
 import {
   downloadBlob,
   outputFileNameFor,
@@ -84,10 +85,11 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
     <p class="desc">
       Composites a second video on top of a base video. Pick a base
       video and an overlay video, choose a corner or edge position,
-      and use the range slider to choose when the overlay appears.
-      In this demo scenario, the overlay is sized to ${OVERLAY_SIZE_PCT}% 
-      of the base video, but you have complete control in the API to 
-      position and size the overlay however you like.
+      use the rotation slider to angle the overlay, and use the range
+      slider to choose when the overlay appears. In this demo scenario,
+      the overlay is sized to ${OVERLAY_SIZE_PCT}% of the base video, but
+      you have complete control in the API to position, size, and rotate
+      the overlay however you like.
     </p>
 
     <div id="vov-base-host"></div>
@@ -97,6 +99,8 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
       <label for="vov-position">Position</label>
       <select id="vov-position">${buildPositionOptions('top-left')}</select>
     </div>
+
+    <div id="vov-rotation-host"></div>
 
     <div id="vov-range-host"></div>
 
@@ -192,6 +196,16 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
   ]);
   const exportEstimate = createExportEstimate();
   exportEstimate.attachTo(exportBtn);
+
+  const rotationSlider = createSlider({
+    label: 'Rotation',
+    min: -180,
+    max: 180,
+    step: 1,
+    value: 0,
+    format: (v) => `${v}\u00b0`,
+  });
+  host.querySelector<HTMLDivElement>('#vov-rotation-host')!.replaceWith(rotationSlider.element);
 
   const range = createTimeRangeSlider({
     label: 'Overlay visible range (base timeline)',
@@ -298,6 +312,7 @@ export function renderVideoOverlayScenario(host: HTMLElement): void {
         overlayY: y,
         overlayWidth: OVERLAY_SIZE_PCT,
         overlayHeight: OVERLAY_SIZE_PCT,
+        overlayRotation: rotationSlider.value || undefined,
         overlayBorder,
         overlayShadow,
       });
