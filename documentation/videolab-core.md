@@ -1,8 +1,8 @@
 `@videolab/core` is a pure, UI-agnostic browser video processing pipeline built on WebCodecs. It provides demuxers, muxers, codec services, a frame pipeline, an audio pipeline, an export orchestrator, and a project data model (`VideolabComposer`) - all without taking any dependency on a UI framework.
 
 - **Package:** `@videolab/core`
-- **Version:** 0.9.0
-- **License:** UNLICENSED (proprietary)
+- **Version:** 1.11.3
+- **License:** Commercial licenses are available (proprietary)
 - **Module formats:** ESM (`dist/index.js`), CJS (`dist/index.cjs`), Types (`dist/index.d.ts`)
 - **Runtime:** Browsers with WebCodecs (Chrome/Edge 94+, Safari 16.4+, Firefox 130+)
 
@@ -151,10 +151,17 @@ interface LibraryConfig {
   logger?: LibraryLogger;
   assetResolver?: AssetResolver;
   fontResolver?: FontResolver;
+  licenseKey?: string;
 }
 ```
 
 All fields are optional. The library degrades gracefully when callbacks are absent (logging becomes a no-op; frame overlays are skipped; watermarking is skipped; font names pass through unchanged).
+
+`licenseKey` unlocks the library's licensed mode. License verification is
+asynchronous; `configure()` returns immediately, and the export pipeline
+internally awaits verification before applying any unlicensed-mode gate. See
+[License](#license) for what changes between licensed and unlicensed mode, and
+how to obtain a key.
 
 ### `LibraryLogger`
 
@@ -802,7 +809,7 @@ The library ships four demuxers, all implementing [`IVideoDemuxer`](#demuxer--mu
 | `MP4Demuxer` | `.mp4`, `.m4v` |
 | `MOVDemuxer` | `.mov`, `.qt` (QuickTime) |
 | `WebMDemuxer` | `.webm` |
-| `MKVDemuxer` | `.mkv` (Matroska) |
+| `MKVDemuxer` | `.mkv` (Matroska), plus `.mka` / `.mks` audio-only variants |
 
 All accept a `File` in their constructor.
 
@@ -818,17 +825,36 @@ const features = await demuxer.getCodecFeatures();
 console.log(demuxer.codecType); // 'h264High' | 'vp9' | ...
 ```
 
-A typical dispatch by file extension or MIME (used by the sample, see [sample/src/util.ts](../sample/src/util.ts)):
+### Automatic demuxer selection - `getDemuxerForFile`
+
+Hosts rarely need to pick a demuxer class by hand. `getDemuxerForFile(file)` (see
+[src/utils/demuxerUtils.ts](../src/utils/demuxerUtils.ts)) inspects both the
+`File`'s MIME type and its extension and constructs the matching demuxer:
 
 ```ts
-function demuxerFor(file: File): IVideoDemuxer {
-  const ext = file.name.toLowerCase();
-  if (ext.endsWith('.mp4') || ext.endsWith('.m4v')) return new MP4Demuxer(file);
-  if (ext.endsWith('.mov') || ext.endsWith('.qt'))  return new MOVDemuxer(file);
-  if (ext.endsWith('.mkv'))                         return new MKVDemuxer(file);
-  return new WebMDemuxer(file);
-}
+import { getDemuxerForFile } from '@videolab/core';
+
+const demuxer = getDemuxerForFile(file); // MP4Demuxer | MOVDemuxer | WebMDemuxer | MKVDemuxer
+const details = await demuxer.getDetails();
 ```
+
+Resolution order:
+
+1. MIME `*mp4*`, or extension `.mp4` / `.m4v` → `MP4Demuxer`.
+2. MIME `*quicktime*` / `*mov*`, or extension `.mov` / `.qt` → `MOVDemuxer`.
+3. MIME `*webm*`, or extension `.webm` → `WebMDemuxer`.
+4. MIME `*matroska*` / `*mkv*`, or extension `.mkv` / `.mka` / `.mks` → `MKVDemuxer`.
+5. MIME `*avi*` / `*msvideo*`, or extension `.avi` → throws, since AVI uses the
+   RIFF container format and has no demuxer implementation. The error message
+   suggests converting the file first (HandBrake, `ffmpeg`, or an online
+   converter).
+6. Anything else falls back to `WebMDemuxer`.
+
+Every scenario in the [sample app](#sample-application) and every internal
+caller (`AudioExtractionService`, `VideoExporter`, the remuxer) goes through
+`getDemuxerForFile` rather than constructing a demuxer class directly, so a
+host only needs to hold onto the `File` and let the library route it to the
+right container parser.
 
 ---
 
@@ -1408,15 +1434,31 @@ The repo ships a small Vite + TypeScript sample app under [sample/](../sample/).
 
 ### Scenarios
 
-| # | Name | Source | Demonstrates |
-| --- | --- | --- | --- |
-| 1 | Tip and tail | [trim.ts](../sample/src/scenarios/trim.ts) | Two-thumb range slider, `updateMedia({ trimStartMs, durationMs })`, export. |
-| 2 | Image overlay | [imageOverlay.ts](../sample/src/scenarios/imageOverlay.ts) | `addImageMedia` with x/y/width/height percentages, mid-clip start. |
-| 3 | Video overlay | [videoOverlay.ts](../sample/src/scenarios/videoOverlay.ts) | Self-overlay (PiP): overlay the same video on itself, top-left, 25% size, 20 px margin (converted to %), 1s lead-in and 1s tail-out. |
-| 4 | Custom audio | [audio.ts](../sample/src/scenarios/audio.ts) | Mute source audio (`videoAudioVolume: 0`) and add a replacement `addAudioMedia`. |
-| 5 | Transitions | [transitions.ts](../sample/src/scenarios/transitions.ts) | `addTransition` for start (`*In`) and end (`*Out`) transition types. |
-| 6 | Titles | [titles.ts](../sample/src/scenarios/titles.ts) | `addTitleMedia` with the full set of `TitleAnimationType` animations and a transparent background. |
-| 7 | Video stitching | [stitch.ts](../sample/src/scenarios/stitch.ts) | Concatenate two videos end-to-end on one timeline. |
+The sample's left-side nav lists every scenario alphabetically by label. Grouped
+by theme:
+
+| Name | Source | Demonstrates |
+| --- | --- | --- |
+| Bleep audio | [bleeps.ts](../sample/src/scenarios/bleeps.ts) | Pick a start/end window and replace that window's audio with silence or a censor tone (`BleepKind`); the rest of the video plays untouched. |
+| Clip segment | [clip.ts](../sample/src/scenarios/clip.ts) | Remove a selected source-time range; export the remaining head/tail parts separately or stitched into one file. |
+| Converter | [converter.ts](../sample/src/scenarios/converter.ts) | Re-container/transcode with optional resize, bitrate, and frame-rate overrides; uses `remuxFile()` as a fast path when the source is MKV/MOV and no override forces re-encoding. |
+| Crop | [crop.ts](../sample/src/scenarios/crop.ts) | Draw a rectangle over the preview to select a region; the region is either kept at native size within the source frame (partial range) or centered on black at a resolution close to the region (whole clip). |
+| Extract audio | [extractAudio.ts](../sample/src/scenarios/extractAudio.ts) | `AudioExtractionService.extractAudioFromFile` extracts and downloads the source audio as WAV, with no composer or export pipeline involved. |
+| Extract frames | [extract.ts](../sample/src/scenarios/extract.ts) | Seek an `HTMLVideoElement` to a start/end window at a chosen fps and download each captured frame as a PNG (browser-native capture, no library decoding APIs). |
+| Filters | [filters.ts](../sample/src/scenarios/filters.ts) | Apply one of the library's `VideoFilterType` presets via the CSS-filter compositing pipeline. |
+| Freeze frame | [freeze.ts](../sample/src/scenarios/freeze.ts) | Capture a single frame at a chosen time and hold it for a duration (audio keeps playing) by splitting the video and inserting the still as a title-card background. |
+| Green screen | [greenScreen.ts](../sample/src/scenarios/greenScreen.ts) | Chroma-key a solid backdrop color out of the full-frame base video and composite a background image through it, with tolerance, edge softness, and spill-suppression controls. |
+| Image overlay | [imageOverlay.ts](../sample/src/scenarios/imageOverlay.ts) | `addImageMedia` with x/y/width/height percentages, mid-clip start. |
+| Replace audio | [audio.ts](../sample/src/scenarios/audio.ts) | Mute source audio (`videoAudioVolume: 0`) and add a replacement `addAudioMedia`. |
+| Reverse | [reverse.ts](../sample/src/scenarios/reverse.ts) | Reverse a selected source-time range; a partial range is exported as up to three parts (forward head, reversed segment, forward tail). |
+| Speed change | [speed.ts](../sample/src/scenarios/speed.ts) | Apply a speed multiplier to a selected range; a partial range is exported as up to three parts (1x head, sped segment, 1x tail). |
+| Split | [split.ts](../sample/src/scenarios/split.ts) | Choose a single split point and export two files, `[0, splitMs)` and `[splitMs, duration)`. |
+| Stitch videos | [stitch.ts](../sample/src/scenarios/stitch.ts) | Concatenate two videos end-to-end on one timeline. |
+| Text | [text.ts](../sample/src/scenarios/text.ts) | `renderTextEffectToImage` rasterizes styled text to a transparent PNG added via `addImageMedia` (`effectType: 'text'`), so it shares position/size/rotation controls with any image overlay. |
+| Titles | [titles.ts](../sample/src/scenarios/titles.ts) | `addTitleMedia` with the full set of `TitleAnimationType` animations and a transparent background. |
+| Transitions | [transitions.ts](../sample/src/scenarios/transitions.ts) | `addTransition` for start (`*In`) and end (`*Out`) transition types. |
+| Trim | [trim.ts](../sample/src/scenarios/trim.ts) | Two-thumb range slider, `updateMedia({ trimStartMs, durationMs })`, export. |
+| Video overlay | [videoOverlay.ts](../sample/src/scenarios/videoOverlay.ts) | Self-overlay (PiP): overlay the same video on itself, top-left, 25% size, 20 px margin (converted to %), 1s lead-in and 1s tail-out. |
 
 Each scenario follows the same shape:
 
@@ -1603,3 +1645,24 @@ VideoExportSegment, AudioExportTrack
 ## License
 
 This library is unlicensed and remains the property of James Anthony. It is a copyrighted work and may not be used without express permission of the author. See [package.json](../package.json) and the root [README.md](../README.md).
+
+### Licensed vs. unlicensed mode
+
+The package works without any configuration, but `configure({ licenseKey })`
+unlocks the library's licensed mode. The two modes only differ in one place -
+[`VideoExporter.export()`](../src/export/videoExporter.ts):
+
+| Export path | Unlicensed mode | Licensed mode |
+| --- | --- | --- |
+| Passthrough (single segment, matching codec, no overlays/filters/effects) | Unrestricted - output is unmodified. | Unrestricted. |
+| Transcoding (multiple segments, overlays, trims, codec change, etc.) | A text watermark is drawn across every frame for the full export. | No watermark. |
+
+Preview, editing, decoding, audio mixing, and every other part of the pipeline
+behave identically in both modes.
+
+### Purchasing a license
+
+Commercial licenses for `@videolab/core` are available for purchase. To
+discuss licensing terms and pricing, or to request a license key, contact the
+repository owner by opening an issue at
+[github.com/jim-tyson/videolab-core/issues](https://github.com/jim-tyson/videolab-core/issues).
