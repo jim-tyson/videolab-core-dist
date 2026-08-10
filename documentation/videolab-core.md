@@ -1,7 +1,7 @@
 `@videolab/core` is a pure, UI-agnostic browser video processing pipeline built on WebCodecs. It provides demuxers, muxers, codec services, a frame pipeline, an audio pipeline, an export orchestrator, and a project data model (`VideolabComposer`) - all without taking any dependency on a UI framework.
 
 - **Package:** `@videolab/core`
-- **Version:** 1.11.3
+- **Version:** 1.11.4
 - **License:** Commercial licenses are available (proprietary)
 - **Module formats:** ESM (`dist/index.js`), CJS (`dist/index.cjs`), Types (`dist/index.d.ts`)
 - **Runtime:** Browsers with WebCodecs (Chrome/Edge 94+, Safari 16.4+, Firefox 130+)
@@ -83,7 +83,7 @@ npm install @videolab/core
 
 The library is shipped as ESM, CJS, and TypeScript declarations. See [package.json](../package.json) for the exports map.
 
-**Direct dependencies:** [`mp4-muxer`](https://www.npmjs.com/package/mp4-muxer), [`webm-muxer`](https://www.npmjs.com/package/webm-muxer), [`mp4box`](https://www.npmjs.com/package/mp4box).
+The package has no external runtime dependencies.
 
 ---
 
