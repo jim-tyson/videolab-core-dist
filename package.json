@@ -1,6 +1,6 @@
 {
   "name": "@videolab/core",
-  "version": "1.11.3",
+  "version": "1.11.4",
   "description": "Pure video processing pipeline: muxers, demuxers, codecs, frames, audio, and export orchestration. UI-agnostic. Pre-built distribution.",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -16,11 +16,6 @@
   "files": [
     "dist"
   ],
-  "dependencies": {
-    "mp4-muxer": "^5.0.0",
-    "webm-muxer": "^5.0.0",
-    "mp4box": "^0.5.2"
-  },
   "keywords": [
     "video",
     "webcodecs",
